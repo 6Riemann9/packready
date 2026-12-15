@@ -67,7 +67,34 @@ def save_screen(page, destination, name):
         page.screenshot(path=destination / f"{name}.png", full_page=True, animations="disabled")
 
 
+def check_print(page, coverage, findings):
+    page.emulate_media(media="print")
+    page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+    try:
+        report = page.locator("#print-view")
+        expect(report).to_be_visible()
+        expect(page.locator(".workspace")).to_be_hidden()
+        expect(page.locator(".actions")).to_be_hidden()
+        expect(page.locator("body")).to_have_css("background-color", "rgb(255, 255, 255)")
+        expect(report).to_have_css("color", "rgb(0, 0, 0)")
+        for text in coverage:
+            expect(report).to_contain_text(text)
+        articles = report.locator("article")
+        expect(articles).to_have_count(len(findings))
+        for title in findings:
+            expect(articles.filter(has_text=title)).to_have_count(1)
+        assert page.pdf(format="A4").startswith(b"%PDF-")
+    finally:
+        page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+        page.emulate_media(media="screen")
+    expect(page.locator("#print-view")).to_be_empty()
+
+
 def run(browser, folder, screenshots):
+    inventory = folder / "Plain text only"
+    inventory.mkdir()
+    (inventory / "readme.txt").write_text("Synthetic notes", encoding="utf-8")
+    (inventory / "node_modules").mkdir()
     project = folder / "Travel rehearsal"
     project.mkdir()
     (project / "index.md").write_text(
@@ -119,6 +146,15 @@ def run(browser, folder, screenshots):
             search.fill(query)
             expect(fixes).to_have_text(message)
             expect(search).to_be_focused()
+        search.fill("nonexistent-asset")
+        expect(fixes).to_have_text("No matching findings")
+        check_print(page, (
+            "Scan coverage", "Sources parsed: 7", "Markdown & Obsidian (3)",
+            "Resolved references: 7 of 14", "Excluded entries: 0", "node_modules",
+        ), ("Contour map.pdf", "North pass.jpg", "radar.png", "Wind at the pass.flac",
+            "notes/camp list.md"))
+        expect(search).to_have_value("nonexistent-asset")
+        expect(fixes).to_have_text("No matching findings")
         page.locator("#search").fill("camp list")
         expect(page.locator(".row")).to_have_count(1)
         page.locator("#search").fill("")
@@ -149,6 +185,14 @@ def run(browser, folder, screenshots):
         expect(page.get_by_role("dialog")).to_contain_text("On disk: notes/Camp list.md")
         page.get_by_role("button", name="Close dialog").click()
         page.set_viewport_size({"width": 1300, "height": 900})
+        page.get_by_role("button", name="Open folder").click()
+        choose(session, "choose", inventory)
+        expect(page.locator("#verdict")).to_have_text("File inventory complete")
+        check_print(page, (
+            "Scan coverage", "Sources parsed: 0", "Resolved references: 0 of 0",
+            "Excluded entries: 1", "node_modules",
+            "Inventory only. Dependencies inside these files were not checked.",
+        ), ())
         page.get_by_role("button", name="Open folder").click()
         choose(session, "choose", project)
         expect(page.locator("#verdict")).to_have_text("1 blocker to fix")
@@ -243,11 +287,15 @@ def run(browser, folder, screenshots):
         expect(summary).to_have_text("1 file / 16 bytes")
         expect(page.locator(".row")).to_have_count(1)
         expect(page.locator("#inspector")).to_contain_text("SHA-256")
+        check_print(page, (
+            "Scan coverage", "Sources parsed: 2", "Markdown & Obsidian (2)",
+            "Resolved references: 2 of 2", "Excluded entries: 0",
+        ), ())
         assert not [url for url in requests if url.startswith("http")], "HTTP request from saved report"
         assert not errors, errors
         ctx.close()
         print(
-            "PASS: dashboard, responsive controls, export, rescan, archive, compare and offline report"
+            "PASS: dashboard, responsive controls, export, print, rescan, archive, compare and offline report"
         )
 
 

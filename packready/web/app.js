@@ -392,6 +392,10 @@ function applyFilters(preferred) {
   renderResults();
 }
 
+function exclusionLabels(coverage) {
+  return coverage.default_exclusions.concat(["*.packready.json", "*.packready.html"], coverage.exclude);
+}
+
 function showDetails() {
   const s = report.summary, coverage = report.coverage;
   const inventory = element("div"), readers = element("div");
@@ -408,7 +412,7 @@ function showDetails() {
     row("Web navigation links skipped", num(s.web_links_skipped)),
     row("SHA-256 checksums", coverage.hashed ? "Local files" : "Off"),
     row("Scan time", num(report.elapsed_ms) + " ms"));
-  const exclusions = coverage.default_exclusions.concat(["*.packready.json", "*.packready.html"], coverage.exclude);
+  const exclusions = exclusionLabels(coverage);
   inventory.append(element("p", "", "Excluded names and patterns: " + exclusions.join(", ")));
   readers.append(element("h3", "", "Source formats"));
   if (!s.sources) readers.append(element("p", "", "No supported sources were parsed in this folder."));
@@ -511,6 +515,21 @@ byId("save-text").onclick = () => {
 byId("print").onclick = () => window.print();
 window.addEventListener("beforeprint", () => {
   if (!report) return;
+  const {summary: s, coverage} = report;
+  const scope = element("section");
+  scope.append(element("h2", "", "Scan coverage"),
+    element("p", "", "Sources parsed: " + num(s.sources)),
+    element("p", "", "Resolved references: " + num(s.resolved) + " of " + num(s.references)),
+    element("p", "", "Excluded entries: " + num(s.excluded)),
+    element("p", "", "Excluded names and patterns: " + exclusionLabels(coverage).join(", ")));
+  if (s.sources) {
+    const formats = Object.entries(coverage.formats).map(([format, count]) => format + " (" + num(count) + ")");
+    scope.append(element("p", "", "Formats parsed: " + formats.join(", ")));
+  } else {
+    scope.append(element("p", "", "Inventory only. Dependencies inside these files were not checked."));
+  }
+  const findings = element("section");
+  findings.append(element("h2", "", "Findings"));
   const articles = report.findings.map(item => {
     const article = element("article");
     article.append(element("h3", "", item.title + " · " + item.target), element("p", "", item.action));
@@ -518,7 +537,9 @@ window.addEventListener("beforeprint", () => {
     for (const ref of item.sources) article.append(element("p", "", referenceLabel(ref, true)));
     return article;
   });
-  byId("print-view").replaceChildren(...articles);
+  if (articles.length) findings.append(...articles);
+  else findings.append(element("p", "", "No findings in this scan."));
+  byId("print-view").replaceChildren(scope, findings);
 });
 window.addEventListener("afterprint", () => byId("print-view").replaceChildren());
 
