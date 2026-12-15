@@ -7,6 +7,30 @@ from packready.readers import Reference
 
 
 class ReferenceTests(unittest.TestCase):
+    def test_rst_directives_skip_options_captions_and_literal_examples(self):
+        text = """.. image:: images/present.png
+   :alt: A lake
+
+.. figure:: images/missing.png
+
+   A map of the route.
+
+.. code-block:: rst
+
+   .. image:: sample-only.png
+
+Example::
+
+   .. figure:: also-example.png
+
+.. IMAGE:: a file.png
+"""
+        self.assertEqual(list(readers.rst(text)), [
+            Reference("images/present.png", 1),
+            Reference("images/missing.png", 4),
+            Reference("a file.png", 16),
+        ])
+
     def test_markdown_destination_syntax_and_title(self):
         text = r"""# Cover
 ![Cover](<images/Alpine lake.png> "Cover")
