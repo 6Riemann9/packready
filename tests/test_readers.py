@@ -93,6 +93,15 @@ body {background:url('sky.jpg')}
         source = '; header "res://ignore"\n[ext_resource path="res://assets/t.png" id="1"]'
         self.assertEqual(list(readers.godot(source)), [Reference("assets/t.png", 2, "godot")])
 
+    def test_webmanifest_reads_only_icons_and_screenshots(self):
+        text = '{"icons":[{"src":"a.png"}],"screenshots":[{"src":"b.png"}],"start_url":"home"}'
+        self.assertEqual(list(readers.webmanifest(text)), [Reference("a.png"), Reference("b.png")])
+        self.assertEqual(list(readers.webmanifest("{}")), [])
+        for invalid in ('{"icons":{}}', '{"icons":[{}]}', '{"screenshots":[{"src":42}]}',
+                        '{"icons":[{"src":" "}]}'):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                list(readers.webmanifest(invalid))
+
     def test_gltf_collects_external_images_and_buffers(self):
         text = '{"asset":{"version":"2.0"},"buffers":[{"uri":"a.bin"}],"images":[{"uri":"b.png"}]}'
         self.assertEqual(list(readers.gltf(text)), [Reference("a.bin"), Reference("b.png")])
