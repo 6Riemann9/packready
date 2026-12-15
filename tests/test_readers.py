@@ -168,6 +168,35 @@ body {background:url('sky.jpg')}
             ],
         )
 
+    def test_xspf_reads_track_media_and_ignores_descriptive_fields(self):
+        text = """<?xml version="1.0"?>
+<p:playlist xmlns:p="http://xspf.org/ns/0/" xmlns:ext="urn:metadata">
+  <p:trackList>
+    <p:track>
+      <p:title>music/not-a-dependency.ogg</p:title>
+      <p:location>music/Lake%20day.ogg</p:location>
+      <p:image>covers/lake.jpg</p:image>
+      <ext:location>metadata-only.ogg</ext:location>
+    </p:track>
+    <p:track>
+      <p:location>https://audio.example.org/trail.ogg</p:location>
+      <p:image> </p:image>
+    </p:track>
+  </p:trackList>
+</p:playlist>"""
+        _, read = readers.reader_for("Walk.XSPF")
+        self.assertEqual(list(read(text)), [
+            Reference("music/Lake%20day.ogg", 6),
+            Reference("covers/lake.jpg", 7),
+            Reference("https://audio.example.org/trail.ogg", 11),
+        ])
+
+    def test_xspf_refuses_document_types_and_malformed_xml(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported document declaration"):
+            list(readers.xspf("<!DOCTYPE playlist><playlist/>"))
+        with self.assertRaisesRegex(ValueError, "Invalid project XML"):
+            list(readers.xspf("<playlist><trackList>"))
+
     def test_kdenlive_proxy_timewarp_and_generated_colour(self):
         text = """<mlt><producer>
 <property name="resource">timewarp:2.0:clip.mp4</property>

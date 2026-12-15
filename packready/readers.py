@@ -343,6 +343,52 @@ def playlist(text: str) -> Iterator[Reference]:
                 yield Reference(match[1], number)
 
 
+def _parse_project_xml(parser, text: str) -> None:
+    def reject_doctype(*_):
+        raise ValueError("Unsupported document declaration.")
+
+    parser.StartDoctypeDeclHandler = reject_doctype
+    try:
+        parser.Parse(text, True)
+    except expat.ExpatError as exc:
+        raise ValueError("Invalid project XML.") from exc
+
+
+@reader("XSPF playlist", ".xspf")
+def xspf(text: str) -> Iterator[Reference]:
+    parser = expat.ParserCreate(namespace_separator=" ")
+    path: list[str] = []
+    references = []
+    pieces: list[str] = []
+    line = None
+
+    def start(tag, _attrs):
+        nonlocal line
+        path.append(tag.removeprefix("http://xspf.org/ns/0/ "))
+        if path[:-1] == ["playlist", "trackList", "track"] and path[-1] in {"location", "image"}:
+            pieces.clear()
+            line = parser.CurrentLineNumber
+
+    def end(_tag):
+        nonlocal line
+        if line is not None and len(path) == 4:
+            target = "".join(pieces).strip()
+            if target:
+                references.append(Reference(target, line))
+            line = None
+        path.pop()
+
+    def characters(data):
+        if line is not None and len(path) == 4:
+            pieces.append(data)
+
+    parser.StartElementHandler = start
+    parser.EndElementHandler = end
+    parser.CharacterDataHandler = characters
+    _parse_project_xml(parser, text)
+    yield from references
+
+
 @reader("Kdenlive / MLT", ".kdenlive", ".mlt")
 def kdenlive(text: str) -> Iterator[Reference]:
     parser = expat.ParserCreate()
@@ -367,15 +413,8 @@ def kdenlive(text: str) -> Iterator[Reference]:
         if tag == "property":
             name = ""
 
-    def reject_doctype(*_):
-        raise ValueError("Unsupported document declaration.")
-
-    parser.StartDoctypeDeclHandler = reject_doctype
     parser.StartElementHandler = start
     parser.EndElementHandler = end
     parser.CharacterDataHandler = lambda data: pieces.append(data) if name in properties else None
-    try:
-        parser.Parse(text, True)
-    except expat.ExpatError as exc:
-        raise ValueError("Invalid project XML.") from exc
+    _parse_project_xml(parser, text)
     yield from references
