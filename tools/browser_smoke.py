@@ -50,6 +50,47 @@ def check_width(page):
     )
 
 
+def check_inventory_paths(page, session, folder):
+    root = folder / "Keyboard paths"
+    paths = [
+        "research/field-season-2026/day-one/photos/cover.jpg",
+        "research/field-season-2026/day-two/photos/cover.jpg",
+    ]
+    for name in paths:
+        image = root / name
+        image.parent.mkdir(parents=True, exist_ok=True)
+        image.write_bytes(b"synthetic")
+    page.get_by_role("button", name="Open folder").click()
+    choose(session, "choose", root)
+    expect(page.locator("#project")).to_have_text(root.name)
+    page.locator('[data-tab="files"]').click()
+    rows = page.locator(".row")
+    expect(rows).to_have_count(2)
+    for width in (390, 1300):
+        page.set_viewport_size({"width": width, "height": 900})
+        page.locator("#search").focus()
+        for name in paths:
+            for _ in range(20):
+                page.keyboard.press("Tab")
+                if page.locator(".row:focus").count():
+                    break
+            row = page.get_by_role("button", name=f"cover.jpg {name} · 9 bytes", exact=False)
+            expect(row).to_be_focused()
+            path = row.locator(".file-sub")
+            expect(path).to_contain_text(name)
+            expect(path).to_have_css("white-space", "normal")
+            assert path.evaluate("(el) => el.scrollWidth <= el.clientWidth")
+            check_width(page)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.get_by_role("button", name=f"cover.jpg {paths[1]} · 9 bytes", exact=False).click()
+    dialog = page.get_by_role("dialog", name="File details")
+    expect(dialog).to_contain_text(paths[1])
+    expect(dialog).to_contain_text("9 bytes")
+    dialog.get_by_role("button", name="Close dialog").click()
+    page.set_viewport_size({"width": 1300, "height": 900})
+    page.locator('[data-tab="fixes"]').click()
+
+
 def search_with_shortcut(page, previous, replacement):
     search = page.locator("#search")
     search.fill(previous)
@@ -202,6 +243,7 @@ def run(browser, folder, screenshots):
             "Excluded entries: 1", "node_modules",
             "Inventory only. Dependencies inside these files were not checked.",
         ), ())
+        check_inventory_paths(page, session, folder)
         page.get_by_role("button", name="Open folder").click()
         choose(session, "choose", project)
         expect(page.locator("#verdict")).to_have_text("1 blocker to fix")

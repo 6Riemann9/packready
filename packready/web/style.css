@@ -151,6 +151,7 @@ select { max-width: 214px; padding-right: 6px; }
 .file-icon i { font-size: 21px; }
 .row .meta { display: grid; gap: 2px; min-width: 0; }
 .row .meta > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row.inventory-row:focus-visible .meta > span { white-space: normal; overflow-wrap: anywhere; }
 .file-name { font-size: .985rem; font-weight: 640; }
 .file-sub { color: var(--muted); font-size: .84rem; }
 .row > i { color: var(--muted); font-size: 17px; }
