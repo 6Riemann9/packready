@@ -378,6 +378,11 @@ function applyFilters(preferred) {
     if ((item.target || item.path).toLowerCase().includes(query)) return true;
     return item.sources?.some(location => referenceLabel(location).toLowerCase().includes(query));
   });
+  const fixes = byId("fix-summary");
+  if (view !== "fixes") fixes.textContent = "";
+  else if (!all.length) fixes.textContent = "Your fix list is clear";
+  else if (!filtered.length) fixes.textContent = "No matching findings";
+  else fixes.textContent = plural(filtered.length, "finding");
   const summary = byId("file-summary");
   summary.hidden = view !== "files";
   summary.textContent = summary.hidden ? "" : fileSummary(filtered);

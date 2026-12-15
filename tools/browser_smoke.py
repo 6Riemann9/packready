@@ -87,6 +87,20 @@ def run(browser, folder, screenshots):
         page.get_by_role("button", name="Switch to dark mode").click()
         expect(page.locator("html")).to_have_attribute("data-theme", "dark")
         save_screen(page, screenshots, "report-dark")
+        search = page.locator("#search")
+        fixes = page.locator("#fix-summary")
+        expect(fixes).to_have_attribute("role", "status")
+        expect(fixes).to_have_attribute("aria-live", "polite")
+        total = fixes.inner_text()
+        expect(fixes).to_contain_text("findings")
+        for query, message in (
+            ("Contour", "1 finding"),
+            ("nonexistent-asset", "No matching findings"),
+            ("", total),
+        ):
+            search.fill(query)
+            expect(fixes).to_have_text(message)
+            expect(search).to_be_focused()
         page.locator("#search").fill("camp list")
         expect(page.locator(".row")).to_have_count(1)
         page.locator("#search").fill("")
@@ -191,6 +205,10 @@ def run(browser, folder, screenshots):
         ctx.set_offline(True)
         page.goto(exported.as_uri())
         expect(page.locator("#project")).to_have_text(project.name)
+        page.locator('[data-tab="fixes"]').click()
+        search.fill("nonexistent-asset")
+        expect(fixes).to_have_text("Your fix list is clear")
+        expect(search).to_be_focused()
         expect(page.locator("#rescan")).to_be_hidden()
         expect(page.locator("#comparison")).to_contain_text("1 changed")
         page.locator('[data-tab="files"]').click()
