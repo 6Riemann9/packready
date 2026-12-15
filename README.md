@@ -5,7 +5,7 @@
 [![Test PackReady](https://github.com/Foxy9795/packready/actions/workflows/tests.yml/badge.svg)](https://github.com/Foxy9795/packready/actions/workflows/tests.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-126250)](LICENSE)
 
-[Try the sample](#try-it-in-a-minute) · [What it checks](#what-it-checks) · [Make a travel copy](#make-a-travel-copy) · [Contribute](CONTRIBUTING.md)
+[Download for Windows x64](https://github.com/Foxy9795/packready/releases/latest/download/PackReady.exe) · [Try the sample](#try-it-in-a-minute) · [What it checks](#what-it-checks) · [Find a first issue](https://github.com/Foxy9795/packready/labels/good%20first%20issue)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/report-dark.png">
@@ -14,7 +14,9 @@
 
 ## Try it in a minute
 
-Download and extract the [source ZIP](https://github.com/Foxy9795/packready/archive/refs/heads/main.zip) or clone the repo. Use **Python 3.11 or newer**. The scanner and dashboard use the standard library.
+**Windows x64** — download [PackReady.exe](https://github.com/Foxy9795/packready/releases/latest/download/PackReady.exe), launch it and choose **Try a sample**. The standalone build is unsigned and needs no Python installation. The [release notes](https://github.com/Foxy9795/packready/releases/latest) include its SHA-256 checksum.
+
+**From source** — extract the [source ZIP](https://github.com/Foxy9795/packready/archive/refs/heads/main.zip) or clone the repo. Use **Python 3.11 or newer**. The scanner and dashboard use the standard library.
 
 - **Windows** — double-click `PackReady.cmd` and choose **Try a sample**. You can also drop a project folder onto the launcher.
 - **macOS, Linux or Windows** — in the extracted folder, run `python -m packready ui --sample`. Use `python3` if that is your Python 3 command.
@@ -74,6 +76,10 @@ For a build check, run `python -m packready scan ./project --exclude "drafts/" -
 | 2 | Invalid input, unreadable project or failed operation |
 
 ## Help improve PackReady
+
+New here? Visit the [pinned issues](https://github.com/Foxy9795/packready/issues) and check for a linked pull request before starting. You can test a reader with just Python. For dashboard work, try the sample first and follow the [browser test guide](CONTRIBUTING.md#test-the-dashboard).
+
+Recent contributors made it possible to [total filtered files](https://github.com/Foxy9795/packready/pull/6), [find missing web app icons](https://github.com/Foxy9795/packready/pull/10) and [search a report with the slash key](https://github.com/Foxy9795/packready/pull/17). Each pull request shows the code and the tests behind one change.
 
 [Pick a good first issue](https://github.com/Foxy9795/packready/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) or [report a missed asset](https://github.com/Foxy9795/packready/issues/new/choose). A tiny invented project with one broken reference is especially useful. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to add a file reader and test it without installing the original app.
 
