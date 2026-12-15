@@ -223,6 +223,28 @@ def markdown(text: str) -> Iterator[Reference]:
             yield Reference(definitions[key], number, kind)
 
 
+@reader("reStructuredText", ".rst")
+def rst(text: str) -> Iterator[Reference]:
+    """Read single-line image targets outside literal blocks and directive bodies."""
+    skip_indent = None
+    for number, line in enumerate(text.expandtabs().splitlines(), 1):
+        body = line.lstrip()
+        if not body:
+            continue
+        indent = len(line) - len(body)
+        if skip_indent is not None and indent > skip_indent:
+            continue
+        skip_indent = None
+        match = re.fullmatch(r"\.\.\s+(image|figure)::\s+(.+)", body, re.IGNORECASE)
+        if match:
+            yield Reference(match[2].strip(), number)
+            skip_indent = indent
+        elif body.rstrip().endswith("::") or re.match(
+            r"\.\.\s+(code|code-block|sourcecode|parsed-literal)::", body, re.IGNORECASE
+        ):
+            skip_indent = indent
+
+
 def _object(text: str) -> dict:
     data = json.loads(text)
     if not isinstance(data, dict):
@@ -300,6 +322,14 @@ def godot(text: str) -> Iterator[Reference]:
             continue
         for match in re.finditer(r'"res://([^"]+)"', line):
             yield Reference(match[1], number, "godot")
+
+
+@reader("PLS playlist", ".pls")
+def pls(text: str) -> Iterator[Reference]:
+    for number, line in enumerate(text.splitlines(), 1):
+        key, _, value = line.partition("=")
+        if re.fullmatch(r"file[0-9]+", key.strip(), re.IGNORECASE) and value.strip():
+            yield Reference(value.strip(), number, "path")
 
 
 @reader("Media playlist", ".m3u", ".m3u8")

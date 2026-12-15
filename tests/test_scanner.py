@@ -35,22 +35,17 @@ class ProjectTests(unittest.TestCase):
         self.assertTrue(all("sha256" in f for f in report["files"]))
         self.assertNotIn(str(scanner.SAMPLE_ROOT), json.dumps(report))
 
-    def test_webmanifest_resolves_artwork_relative_to_manifest(self):
-        self.put("app/site.webmanifest", json.dumps({
-            "icons": [{"src": "icons/small.png"}, {"src": "icons/large.png"}],
-            "screenshots": [{"src": "data:image/png;base64,AA=="}],
-        }))
-        self.put("app/icons/small.png")
+    def test_pls_local_missing_and_remote_tracks(self):
+        self.put("music/set.pls", "[playlist]\nFile1=audio/Lake day.ogg\nTitle1=Lake day\n"
+                 "File2=audio/missing.ogg\nFile3=https://example.org/radio\n")
+        self.put("music/audio/Lake day.ogg")
         report = scan(self.root)
         self.assertEqual(report["summary"]["resolved"], 1)
-        finding, = report["findings"]
-        self.assertEqual(finding["kind"], "missing")
-        self.assertEqual(finding["target"], "app/icons/large.png")
-        self.assertEqual(finding["sources"][0]["file"], "app/site.webmanifest")
-
-    def test_invalid_webmanifest_requires_review(self):
-        self.put("site.webmanifest", '{"screenshots":[{"src":false}]}')
-        self.assertEqual(scan(self.root)["status"], "review")
+        by_kind = {item["kind"]: item for item in report["findings"]}
+        self.assertEqual(set(by_kind), {"missing", "remote"})
+        self.assertEqual(by_kind["missing"]["target"], "music/audio/missing.ogg")
+        for kind, line in (("missing", 4), ("remote", 5)):
+            self.assertEqual(by_kind[kind]["sources"], [{"file": "music/set.pls", "line": line}])
 
     def test_xspf_resolves_track_uri_and_reports_missing_cover(self):
         self.put("playlists/lake.xspf", """<playlist xmlns="http://xspf.org/ns/0/">
@@ -122,6 +117,34 @@ class ProjectTests(unittest.TestCase):
         report = scan(self.root)
         self.assertEqual(report["summary"]["resolved"], 2)
         self.assertEqual(report["findings"][0]["kind"], "ambiguous")
+
+    def test_webmanifest_resolves_artwork_relative_to_manifest(self):
+        self.put("app/site.webmanifest", json.dumps({
+            "icons": [{"src": "icons/small.png"}, {"src": "icons/large.png"}],
+            "screenshots": [{"src": "data:image/png;base64,AA=="}],
+        }))
+        self.put("app/icons/small.png")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["resolved"], 1)
+        finding, = report["findings"]
+        self.assertEqual(finding["kind"], "missing")
+        self.assertEqual(finding["target"], "app/icons/large.png")
+        self.assertEqual(finding["sources"][0]["file"], "app/site.webmanifest")
+
+    def test_invalid_webmanifest_requires_review(self):
+        self.put("site.webmanifest", '{"screenshots":[{"src":false}]}')
+        self.assertEqual(scan(self.root)["status"], "review")
+
+    def test_rst_images_relative_to_document(self):
+        self.put("docs/guide.rst", ".. image:: images/Lake day.png\n   :alt: A lake\n\n"
+                 ".. figure:: images/missing.png\n\n.. image:: https://example.org/map.png\n")
+        self.put("docs/images/Lake day.png")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["resolved"], 1)
+        findings = {item["kind"]: item for item in report["findings"]}
+        self.assertEqual(set(findings), {"missing", "remote"})
+        self.assertEqual(findings["missing"]["target"], "docs/images/missing.png")
+        self.assertEqual(findings["missing"]["sources"], [{"file": "docs/guide.rst", "line": 4}])
 
     def test_format_specific_bases(self):
         self.put("nested/game/project.godot", '[application]\nconfig/icon="res://art.png"')

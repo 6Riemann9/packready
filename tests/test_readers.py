@@ -7,6 +7,30 @@ from packready.readers import Reference
 
 
 class ReferenceTests(unittest.TestCase):
+    def test_rst_directives_skip_options_captions_and_literal_examples(self):
+        text = """.. image:: images/present.png
+   :alt: A lake
+
+.. figure:: images/missing.png
+
+   A map of the route.
+
+.. code-block:: rst
+
+   .. image:: sample-only.png
+
+Example::
+
+   .. figure:: also-example.png
+
+.. IMAGE:: a file.png
+"""
+        self.assertEqual(list(readers.rst(text)), [
+            Reference("images/present.png", 1),
+            Reference("images/missing.png", 4),
+            Reference("a file.png", 16),
+        ])
+
     def test_markdown_destination_syntax_and_title(self):
         text = r"""# Cover
 ![Cover](<images/Alpine lake.png> "Cover")
@@ -123,6 +147,16 @@ body {background:url('sky.jpg')}
                 Reference("../image.jpg"),
             ],
         )
+
+    def test_pls_numbered_entries(self):
+        text = ("[playlist]\n  fIlE1 = audio/Lake day.ogg  \nTitle1=Lake day\n"
+                "File2=audio/missing.ogg\nFile3=https://example.org/radio?a=b\n"
+                "Length1=42\n;File4=skip\n#File5=skip\nFile=skip\nFile6=  \n")
+        self.assertEqual(list(readers.pls(text)), [
+            Reference("audio/Lake day.ogg", 2, "path"),
+            Reference("audio/missing.ogg", 4, "path"),
+            Reference("https://example.org/radio?a=b", 5, "path"),
+        ])
 
     def test_playlist_and_hls_media(self):
         text = '#EXTM3U\n#EXT-X-MAP:URI="seg0.mp4"\nC:\\Videos\\Episode 1.mp4\n'
