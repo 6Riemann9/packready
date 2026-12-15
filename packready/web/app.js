@@ -357,6 +357,17 @@ function renderResults() {
   }
 }
 
+function fileSummary(files) {
+  if (!files.length) return "No matching files";
+  let bytes = 0, unknown = 0;
+  for (const file of files) {
+    if (file.size == null) unknown++;
+    else bytes += file.size;
+  }
+  const total = plural(files.length, "file") + " / " + size(bytes);
+  return unknown ? total + " known / " + plural(unknown, "unknown size") : total;
+}
+
 function applyFilters(preferred) {
   const query = byId("search").value.trim().toLowerCase();
   const filter = byId("filter").value;
@@ -367,6 +378,9 @@ function applyFilters(preferred) {
     if ((item.target || item.path).toLowerCase().includes(query)) return true;
     return item.sources?.some(location => referenceLabel(location).toLowerCase().includes(query));
   });
+  const summary = byId("file-summary");
+  summary.hidden = view !== "files";
+  summary.textContent = summary.hidden ? "" : fileSummary(filtered);
   page = preferred ? Math.max(0, Math.floor(filtered.indexOf(preferred) / pageSize)) : 0;
   selected = preferred || null;
   renderResults();
