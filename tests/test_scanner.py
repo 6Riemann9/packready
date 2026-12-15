@@ -52,6 +52,26 @@ class ProjectTests(unittest.TestCase):
         self.put("site.webmanifest", '{"screenshots":[{"src":false}]}')
         self.assertEqual(scan(self.root)["status"], "review")
 
+    def test_xspf_resolves_track_uri_and_reports_missing_cover(self):
+        self.put("playlists/lake.xspf", """<playlist xmlns="http://xspf.org/ns/0/">
+  <trackList>
+    <track>
+      <location>music/Lake%20day.ogg</location>
+      <image>covers/lake.jpg</image>
+    </track>
+    <track><location>https://audio.example.org/trail.ogg?key=private</location></track>
+  </trackList>
+</playlist>""")
+        self.put("playlists/music/Lake day.ogg", b"fixture")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["resolved"], 1)
+        self.assertEqual(report["summary"]["references"], 3)
+        findings = {finding["kind"]: finding for finding in report["findings"]}
+        self.assertEqual(set(findings), {"missing", "remote"})
+        self.assertEqual(findings["missing"]["target"], "playlists/covers/lake.jpg")
+        self.assertEqual(findings["missing"]["sources"], [{"file": "playlists/lake.xspf", "line": 5}])
+        self.assertNotIn("?key=private", json.dumps(report))
+
     def test_read_only_hashing_and_unicode(self):
         source = self.put("notes/é.md", "[![Cover](../旅%20map.jpg)](../home.md#hello)")
         self.put("旅 map.jpg", b"fixture")
