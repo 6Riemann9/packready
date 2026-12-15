@@ -109,6 +109,7 @@ byId("about").onclick = () => modal("How PackReady works",
   element("p", "", "Choose one project folder. PackReady lists its files and checks references in supported text formats. It never requests a linked web resource or follows a filesystem link."),
   element("p", "", "On Windows, the scan reads file attributes to identify offline items. Other systems only get the local inventory and reference checks. Sync providers vary, so test important work offline in its original app."),
   element("p", "", "Saved reports include filenames and reference locations. Review these before sharing a report. Files are read on your computer. No analytics or external services are used."),
+  element("p", "", "Press / on Fix list or Files to focus the search box and select its current text."),
   element("p", "", "PackReady " + packreadyVersion + " · MIT license")
 );
 byId("close").onclick = () => byId("modal").close();
@@ -467,6 +468,19 @@ document.addEventListener("keydown", event => {
     toggleMenu(false);
     byId("export").focus();
   }
+  if (event.key !== "/" || event.defaultPrevented || event.isComposing ||
+      event.ctrlKey || event.metaKey || event.altKey || !report ||
+      (view !== "fixes" && view !== "files") || document.querySelector("dialog[open]")) return;
+
+  const target = event.target;
+  if (target instanceof HTMLElement && (target.isContentEditable ||
+      target.closest("input, textarea, select, [role='textbox']"))) return;
+
+  const search = byId("search");
+  if (!search.getClientRects().length) return;
+  event.preventDefault();
+  search.focus();
+  search.select();
 });
 
 function download(content, extension, mimeType) {
