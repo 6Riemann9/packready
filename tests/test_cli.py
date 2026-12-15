@@ -1,0 +1,128 @@
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from packready.cli import _write
+from packready.manifest import verify
+from packready.scanner import scan
+
+
+class CommandTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        self.source = self.base / "Test project"
+        self.source.mkdir()
+        (self.source / "A.md").write_text("![Photo](mountain.jpg)", encoding="utf-8")
+        (self.source / "mountain.jpg").write_bytes(b"demo")
+        self.manifest = self.base / "trip.packready.json"
+
+    @staticmethod
+    def cli(*args):
+        return subprocess.run(
+            [sys.executable, "-m", "packready", *map(str, args)],
+            env={**os.environ, "PYTHONUTF8": "1"},
+            capture_output=True,
+            encoding="utf-8",
+            timeout=15,
+        )
+
+    def test_scan_verify_and_compare_files_with_identical_lengths(self):
+        result = self.cli("scan", self.source, "--json", self.manifest, "--hash", "--fail-on", "any")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        copy = self.base / "Destination"
+        shutil.copytree(self.source, copy)
+        verified = self.cli("verify", copy, self.manifest)
+        self.assertEqual(verified.returncode, 0, verified.stderr)
+        self.assertIn("2 of 2", verified.stdout)
+        (copy / "mountain.jpg").write_bytes(b"edit")
+        (copy / "A.md").rename(copy / "B.md")
+        mismatch = self.cli("verify", copy, self.manifest, "--json")
+        self.assertEqual(mismatch.returncode, 1, mismatch.stderr)
+        changes = json.loads(mismatch.stdout)
+        self.assertEqual(changes["changed"], ["mountain.jpg"])
+        self.assertEqual(changes["extra"], ["B.md"])
+        self.assertEqual(changes["missing"], ["A.md"])
+        self.assertFalse(changes["match"])
+
+    def test_incomplete_or_invalid_reference_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "hash"):
+            verify(self.source, scan(self.source))
+        valid = scan(self.source, hashes=True)
+        for invalid in (
+            None,
+            [],
+            {},
+            {"schema": 77},
+            {**valid, "summary": None},
+            {**valid, "files": [valid["files"][0]] * 2},
+        ):
+            with self.subTest(report=invalid), self.assertRaises(ValueError):
+                verify(self.source, invalid)
+        valid["coverage"]["limit_reached"] = True
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            verify(self.source, valid)
+        self.manifest.write_text("broken json", encoding="utf-8")
+        result = self.cli("verify", self.source, self.manifest)
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_manifest_paths_never_control_reads_or_exclusions(self):
+        report = scan(self.source, hashes=True)
+        report["files"][0]["path"] = "../private.txt"
+        report["coverage"]["exclude"] = ["*"]
+        comparison = verify(self.source, report)
+        self.assertEqual(comparison["matched"], 1)
+        self.assertEqual(comparison["missing"], ["../private.txt"])
+        self.assertEqual(comparison["extra"], ["A.md"])
+
+    def test_json_stdout_and_exit_codes(self):
+        result = self.cli("scan", "--sample", "--fail-on", "blockers", "--json", "-")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(json.loads(result.stdout)["status"], "blocked")
+        result = self.cli("scan", "--sample")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("Field guide.md:5", result.stdout)
+        invalid = self.cli("scan", self.source, "--sample")
+        self.assertEqual(invalid.returncode, 2)
+        self.assertNotIn("Traceback", invalid.stderr)
+
+    def test_exclusions_and_empty_status(self):
+        result = self.cli("scan", self.source, "--exclude", "*", "--fail-on", "any", "--json", "-")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(json.loads(result.stdout)["status"], "empty")
+
+    def test_export_inside_folder_is_not_its_own_dependency(self):
+        output = self.source / "trip.packready.json"
+        result = self.cli("scan", self.source, "--json", output, "--hash")
+        self.assertEqual(result.returncode, 0)
+        result = self.cli("verify", self.source, output)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("2 of 2", result.stdout)
+
+    def test_reports_require_explicit_overwrite(self):
+        self.manifest.write_text("original", encoding="utf-8")
+        result = self.cli("scan", self.source, "--json", self.manifest)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(self.manifest.read_text(encoding="utf-8"), "original")
+        result = self.cli("scan", self.source, "--json", self.manifest, "--force")
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(json.loads(self.manifest.read_bytes())["status"], "clear")
+
+    def test_failure_publishing_keeps_previous_report_and_cleans_temporary_file(self):
+        self.manifest.write_text("original", encoding="utf-8")
+        before = set(self.base.iterdir())
+        with (
+            patch.object(Path, "replace", side_effect=PermissionError),
+            self.assertRaises(PermissionError),
+        ):
+            _write(self.manifest, b"replacement", True)
+        self.assertEqual(self.manifest.read_bytes(), b"original")
+        self.assertEqual(set(self.base.iterdir()), before)

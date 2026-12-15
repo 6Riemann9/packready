@@ -1,0 +1,225 @@
+import ctypes
+import hashlib
+import json
+import os
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from packready import scanner, storage
+from packready.scanner import Cancelled, sample, scan
+
+
+class ProjectTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name) / "Project"
+        self.root.mkdir()
+
+    def put(self, name, contents=""):
+        path = self.root / name
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.write_bytes(contents.encode("utf-8") if isinstance(contents, str) else contents)
+        return path
+
+    def test_sample_runs_all_the_way_through_real_readers(self):
+        report = sample(hashes=True)
+        self.assertEqual(report["status"], "blocked")
+        self.assertTrue(report["sample"])
+        self.assertEqual(report["summary"]["blockers"], 4)
+        self.assertEqual(report["summary"]["review"], 1)
+        self.assertEqual(report["summary"]["references"], 14)
+        self.assertTrue(all("sha256" in f for f in report["files"]))
+        self.assertNotIn(str(scanner.SAMPLE_ROOT), json.dumps(report))
+
+    def test_read_only_hashing_and_unicode(self):
+        source = self.put("notes/é.md", "[![Cover](../旅%20map.jpg)](../home.md#hello)")
+        self.put("旅 map.jpg", b"fixture")
+        self.put("home.md", "# hello")
+        before = source.stat().st_mtime_ns
+        report = scan(self.root, hashes=True)
+        self.assertEqual(report["status"], "clear")
+        self.assertEqual(source.stat().st_mtime_ns, before)
+        self.assertEqual(report["summary"]["files"], 3)
+        self.assertEqual(report["files"][-1]["sha256"], hashlib.sha256(b"fixture").hexdigest())
+
+    def test_missing_deduplicated_and_repaired(self):
+        self.put("a.md", "![one](missing.png)\n![two](./missing.png)")
+        self.put("web/page.html", '<img src="../missing.png">')
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["blockers"], 1)
+        self.assertEqual(report["findings"][0]["occurrences"], 3)
+        self.assertEqual(report["findings"][0]["sources"][-1], {"file": "web/page.html", "line": 1})
+        self.put("missing.png", b"fixed")
+        self.assertEqual(scan(self.root)["status"], "clear")
+
+    def test_external_dependencies_are_never_probed_and_url_details_are_redacted(self):
+        self.put(
+            "a.md",
+            r"""![Outside](../private/finance.jpg)
+![Absolute](C:\Users\private\track.jpg)
+![Network](https://alice:fake@images.example.org/private/photo.png?key=hidden#fragment)
+![Embedded](data:image/png;base64,AAAA)
+[Visit](https://elsewhere.example.com)
+[Email](mailto:a@example.org)
+""",
+        )
+        with patch("packready.storage.inspect_path", wraps=storage.inspect_path) as probe:
+            report = scan(self.root)
+        self.assertTrue(all(c.args[0].is_relative_to(self.root) for c in probe.call_args_list))
+        self.assertEqual([f["kind"] for f in report["findings"]], ["remote", "external", "external"])
+        self.assertEqual(report["summary"]["web_links_skipped"], 1)
+        raw = json.dumps(report)
+        for private in ("alice", "fake", "private", "hidden", "fragment", "elsewhere.example.com"):
+            self.assertNotIn(private, raw)
+
+    def test_obsidian_short_names_and_ambiguous_targets(self):
+        self.put("journal/Day 1.md", "[[Guide]] ![[cover.jpg]] [[Map|open]]")
+        self.put("reference/Guide.md")
+        self.put("assets/cover.jpg")
+        self.put("a/Map.md")
+        self.put("b/Map.md")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["resolved"], 2)
+        self.assertEqual(report["findings"][0]["kind"], "ambiguous")
+
+    def test_format_specific_bases(self):
+        self.put("nested/game/project.godot", '[application]\nconfig/icon="res://art.png"')
+        self.put("nested/game/scenes/test.tscn", '[ext_resource path="res://art.png"]')
+        self.put("nested/game/art.png")
+        self.put("notes/plan.canvas", '{"nodes":[{"type":"file","file":"nested/game/art.png"}]}')
+        self.assertEqual(scan(self.root)["summary"]["resolved"], 3)
+
+    def test_case_review_uses_actual_spelling(self):
+        self.put("index.md", "![intro](photos/card.PNG)")
+        self.put("Photos/card.png", b"data")
+        issue = scan(self.root)["findings"][0]
+        self.assertEqual(issue["kind"], "case")
+        self.assertIn("Photos/card.png", issue["hint"])
+
+    def test_ignored_targets_are_unverified_instead_of_missing(self):
+        self.put("page.html", '<script src="vendor/app.js"></script><img src="images/a.tmp">')
+        self.put("vendor/app.js")
+        self.put("images/a.tmp")
+        self.put("node_modules/hidden.html")
+        report = scan(self.root, exclude=("vendor/", "*.tmp"))
+        self.assertEqual(report["summary"]["excluded"], 3)
+        self.assertEqual(report["summary"]["files"], 1)
+        self.assertEqual([i["kind"] for i in report["findings"]], ["excluded", "excluded"])
+
+    def test_bad_json_binary_and_unsupported_projects_are_reviewed(self):
+        self.put("notebook.ipynb", "oops")
+        self.put("draft.canvas", b"\xff")
+        self.put("scene.blend", b"opaque")
+        self.put("new.md", b"bad\0file")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["review"], 4)
+        self.assertEqual(report["summary"]["sources"], 0)
+
+    def test_utf16_and_bom(self):
+        self.put("one.md", "[More](next.md)".encode("utf-16"))
+        self.put("next.md", "[Back](one.md)".encode("utf-8-sig"))
+        self.assertEqual(scan(self.root)["summary"]["resolved"], 2)
+
+    def test_size_limit_avoids_opening_source(self):
+        self.put("big.md", "abcdef")
+        with patch.object(scanner, "MAX_SOURCE", 3), patch.object(storage, "open_local") as opening:
+            report = scan(self.root)
+        opening.assert_not_called()
+        self.assertEqual(report["findings"][0]["kind"], "large")
+
+    def test_limits_and_cancellation(self):
+        self.put("one.md", "[a](a) [b](b)")
+        self.put("two.md")
+        for limit in ("MAX_REFERENCES", "MAX_ENTRIES"):
+            with self.subTest(limit=limit), patch.object(scanner, limit, 1):
+                report = scan(self.root)
+                self.assertTrue(report["coverage"]["limit_reached"])
+                self.assertNotEqual(report["status"], "clear")
+        signal = threading.Event()
+        signal.set()
+        with self.assertRaises(Cancelled):
+            scan(self.root, cancel=signal)
+
+    def test_invalid_and_empty_roots(self):
+        self.assertEqual(scan(self.root)["status"], "empty")
+        with self.assertRaises(ValueError):
+            scan(self.root / "gone")
+        with self.assertRaises(ValueError):
+            scan(self.put("file.md"))
+
+    def test_link_is_never_followed(self):
+        outside = self.root.parent / "outside"
+        outside.mkdir()
+        (outside / "skip.md").write_text("[link](private)")
+        link = self.root / "linked"
+        if os.name == "nt":
+            import _winapi
+
+            _winapi.CreateJunction(str(outside), str(link))
+        else:
+            link.symlink_to(outside, target_is_directory=True)
+        report = scan(self.root, hashes=True)
+        self.assertEqual([f["kind"] for f in report["findings"]], ["link"])
+        self.assertNotIn("skip.md", json.dumps(report))
+        with self.assertRaises(ValueError):
+            scan(link)
+
+    def test_change_during_scan_reports_incomplete(self):
+        self.put("source.md", "local text")
+        with patch.object(storage, "open_local", side_effect=PermissionError):
+            report = scan(self.root, hashes=True)
+        self.assertEqual(report["summary"]["local_files"], 0)
+        self.assertEqual(report["findings"][0]["kind"], "unstable")
+
+    def test_placeholder_and_virtual_directory_never_opened(self):
+        self.put("notes.md", "![Cover](image.png) [clip](media/song.mp3)")
+        real = storage.children
+
+        def mixed(folder):
+            yield from real(folder)
+            yield storage.Entry("image.png", False, 2**33 + 4, "cloud")
+            yield storage.Entry("media", True, None, "cloud")
+
+        with (
+            patch.object(storage, "children", mixed),
+            patch.object(storage, "open_local", wraps=storage.open_local) as opened,
+        ):
+            report = scan(self.root, hashes=True)
+        self.assertEqual([c.args[0].name for c in opened.call_args_list], ["notes.md"])
+        self.assertEqual(report["summary"]["cloud_bytes"], 2**33 + 4)
+        self.assertEqual(report["summary"]["unlisted_folders"], 1)
+        self.assertEqual(report["summary"]["blockers"], 2)
+        self.assertEqual([i["occurrences"] for i in report["findings"]], [1, 1])
+        self.assertNotIn("sha256", report["files"][0])
+
+    @unittest.skipUnless(os.name == "nt", "Windows file attribute integration")
+    def test_real_windows_offline_flag_is_observed_before_read(self):
+        path = self.put("placeholder.md", "![must not be parsed](file)")
+        set_attributes = ctypes.WinDLL("kernel32", use_last_error=True).SetFileAttributesW
+        set_attributes.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32]
+        set_attributes.restype = ctypes.c_int
+        previous = path.stat().st_file_attributes
+        self.addCleanup(set_attributes, str(path), previous)
+        self.assertTrue(set_attributes(str(path), previous | storage.OFFLINE))
+        with patch.object(storage, "open_local") as opening:
+            report = scan(self.root, hashes=True)
+        opening.assert_not_called()
+        self.assertEqual(report["summary"]["cloud_files"], 1)
+        self.assertEqual(report["findings"][0]["kind"], "cloud")
+
+    def test_windows_enumeration_uses_recall_and_placeholder_bits(self):
+        for flag in (storage.OFFLINE, storage.RECALL_ON_OPEN, storage.RECALL_ON_DATA_ACCESS):
+            self.assertEqual(storage.windows_availability(flag), "cloud")
+        self.assertEqual(storage.windows_availability(0x100000), "local")
+        for tag in (storage.CLOUD_TAG, storage.CLOUD_TAG | 0xF000):
+            check = storage.windows_availability
+            self.assertEqual(check(0x400, tag, 0x11), "cloud")
+            self.assertEqual(check(0x400, tag, 0x31), "cloud")
+            self.assertEqual(check(0x400, tag, 0x01), "local")
+            self.assertEqual(check(0x400, tag, 0xFFFFFFFF), "unknown")
+            self.assertEqual(check(0x400, tag, None), "unknown")
+        self.assertEqual(storage.windows_availability(0x400, 0xA0000003), "link")

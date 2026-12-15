@@ -1,0 +1,339 @@
+"""Static reference readers. Readers receive text only and never touch disk or the network."""
+
+from __future__ import annotations
+
+import html
+import json
+import re
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from html.parser import HTMLParser
+from pathlib import PurePosixPath
+from xml.parsers import expat
+
+
+@dataclass(frozen=True)
+class Reference:
+    target: str
+    line: int | None = None
+    kind: str = "asset"
+
+
+Reader = Callable[[str], Iterator[Reference]]
+READERS: dict[str, tuple[str, Reader]] = {}
+
+
+def reader(name: str, *extensions: str):
+    def register(function: Reader) -> Reader:
+        for extension in extensions:
+            READERS[extension] = (name, function)
+        return function
+
+    return register
+
+
+def reader_for(path: str) -> tuple[str, Reader] | None:
+    filename = PurePosixPath(path)
+    return READERS.get(filename.name.casefold()) or READERS.get(filename.suffix.casefold())
+
+
+def _line(text: str, index: int, start: int, number: int) -> int:
+    return number + text.count("\n", start, index)
+
+
+_CSS_TOKEN = re.compile(
+    r"""(?P<comment>/\*.*?\*/)|"""
+    r"""@import\s+["'](?P<import>[^"']+)["']|"""
+    r"""url\(\s*(?:"(?P<double>[^"]*)"|'(?P<single>[^']*)'|(?P<plain>[^()"']*))\s*\)""",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+@reader("CSS", ".css")
+def css(text: str) -> Iterator[Reference]:
+    previous, number = 0, 1
+    for match in _CSS_TOKEN.finditer(text):
+        number = _line(text, match.start(), previous, number)
+        previous = match.start()
+        if match.lastgroup != "comment":
+            yield Reference(match[match.lastgroup].strip(), number)
+
+
+def _srcset(value: str) -> Iterator[str]:
+    # A data URI may itself contain commas. Descriptors end at the next separator.
+    start = 0
+    while start < len(value):
+        while start < len(value) and (value[start].isspace() or value[start] == ","):
+            start += 1
+        end = start
+        while end < len(value) and not value[end].isspace():
+            end += 1
+        item = value[start:end]
+        if item:
+            yield item.rstrip(",")
+        if item.endswith(","):
+            start = end
+        else:
+            comma = value.find(",", end)
+            start = len(value) if comma < 0 else comma + 1
+
+
+class WebReader(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.references: list[Reference] = []
+        self.in_style = False
+
+    def add_css(self, text: str):
+        offset = self.getpos()[0] - 1
+        self.references.extend(Reference(ref.target, offset + ref.line) for ref in css(text))
+
+    def handle_starttag(self, tag: str, attrs):
+        values = dict(attrs)
+        line = self.getpos()[0]
+        self.in_style = tag == "style"
+        if tag == "base" and values.get("href"):
+            self.references.append(Reference(values["href"], line, "base"))
+        if tag in {"a", "area"} and values.get("href"):
+            self.references.append(Reference(values["href"], line, "link"))
+        if tag == "link" and set((values.get("rel") or "").lower().split()) & {
+            "stylesheet",
+            "icon",
+            "preload",
+            "modulepreload",
+            "manifest",
+            "apple-touch-icon",
+        }:
+            if values.get("href"):
+                self.references.append(Reference(values["href"], line))
+        if tag in {"image", "use"}:
+            link = values.get("href") or values.get("xlink:href")
+            if link:
+                self.references.append(Reference(link, line))
+        if tag == "object" and values.get("data"):
+            self.references.append(Reference(values["data"], line))
+        for field in ("src", "poster"):
+            if values.get(field):
+                self.references.append(Reference(values[field], line))
+        if values.get("srcset"):
+            self.references.extend(Reference(url, line) for url in _srcset(values["srcset"]))
+        if values.get("style"):
+            self.add_css(values["style"])
+
+    def handle_endtag(self, tag: str):
+        if tag == "style":
+            self.in_style = False
+
+    def handle_data(self, data: str):
+        if self.in_style:
+            self.add_css(data)
+
+
+@reader("Web page", ".html", ".htm", ".svg", ".xhtml")
+def web(text: str) -> Iterator[Reference]:
+    parser = WebReader()
+    parser.feed(text)
+    parser.close()
+    yield from parser.references
+
+
+_FENCE = re.compile(r"^ {0,3}([`]{3,}|~{3,})")
+_WIKI = re.compile(r"(?<!\\)!?\[\[([^\]\n]+)\]\]")
+_INLINE = re.compile(r"(?<![\\\[])(!?)\[(?:\\.|[^\[\]\\])*\]\(\s*")
+_DEFINITION = re.compile(r"^ {0,3}\[([^\]]+)\]:\s*(?:<([^>]+)>|(\S+))")
+_REFERENCED = re.compile(r"(?<![\\\[])(!?)\[([^\]\[]+)\](?:\[([^\]]*)\])?(?![\[(])")
+_ESCAPED = re.compile(r"\\([()\[\]<>#* _!])")
+
+
+def _destination(text: str, start: int) -> str | None:
+    if text.startswith("<", start):
+        end = text.find(">", start + 1)
+        return text[start + 1 : end] if end >= 0 else None
+    depth, index = 0, start
+    while index < len(text):
+        char = text[index]
+        if char == "\\" and index + 1 < len(text):
+            index += 2
+            continue
+        if char == ")" and depth == 0:
+            return text[start:index]
+        if char.isspace() and depth == 0:
+            return text[start:index] if ")" in text[index:] else None
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        index += 1
+    return None
+
+
+def _without_code(text: str) -> Iterator[tuple[int, str]]:
+    fence = ""
+    comment = False
+    for number, line in enumerate(text.splitlines(), 1):
+        match = _FENCE.match(line)
+        if fence:
+            if match and match[1].startswith(fence) and not line[match.end() :].strip():
+                fence = ""
+            continue
+        if match:
+            fence = match[1]
+            continue
+        if line.startswith(("    ", "\t")) or not line.strip():
+            continue
+        if comment:
+            _, end, line = line.partition("-->")
+            if not end:
+                continue
+            comment = False
+        line = re.sub(r"<!--.*?-->", " ", line)
+        if "<!--" in line:
+            line = line.split("<!--", 1)[0]
+            comment = True
+        line = re.sub(r"(`+).*?\1", " ", line)
+        yield number, line
+
+
+@reader("Markdown & Obsidian", ".md", ".markdown", ".mdown")
+def markdown(text: str) -> Iterator[Reference]:
+    definitions = {}
+    uses = []
+    for number, line in _without_code(text):
+        definition = _DEFINITION.match(line)
+        if definition:
+            definitions.setdefault(definition[1].casefold(), definition[2] or definition[3])
+            continue
+        for match in _WIKI.finditer(line):
+            target = match[1].split("|", 1)[0].split("#", 1)[0].strip()
+            if target:
+                yield Reference(target, number, "wiki")
+        for match in _INLINE.finditer(line):
+            value = _destination(line, match.end())
+            if value:
+                value = html.unescape(_ESCAPED.sub(r"\1", value))
+                yield Reference(value, number, "asset" if match[1] else "link")
+        for match in _REFERENCED.finditer(line):
+            uses.append(((match[3] or match[2]).casefold(), number, "asset" if match[1] else "link"))
+        if "<" in line:
+            for ref in web(line):
+                yield Reference(ref.target, number, ref.kind)
+    for key, number, kind in uses:
+        if key in definitions:
+            yield Reference(definitions[key], number, kind)
+
+
+def _object(text: str) -> dict:
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError("Expected a JSON object.")
+    return data
+
+
+def _objects(data: dict, key: str) -> Iterator[dict]:
+    items = data.get(key, [])
+    if not isinstance(items, list):
+        raise ValueError("Expected a list.")
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValueError("Expected an object.")
+        yield item
+
+
+@reader("glTF scene", ".gltf")
+def gltf(text: str) -> Iterator[Reference]:
+    data = _object(text)
+    if not isinstance(data.get("asset"), dict):
+        raise ValueError("Missing glTF asset metadata.")
+    for section in ("buffers", "images"):
+        for item in _objects(data, section):
+            if "uri" in item:
+                if not isinstance(item["uri"], str):
+                    raise ValueError("Invalid resource URI.")
+                yield Reference(item["uri"])
+
+
+@reader("Obsidian Canvas", ".canvas")
+def canvas(text: str) -> Iterator[Reference]:
+    for item in _objects(_object(text), "nodes"):
+        if item.get("type") == "file" and isinstance(item.get("file"), str):
+            yield Reference(item["file"], kind="root")
+        elif item.get("type") == "text" and isinstance(item.get("text"), str):
+            for ref in markdown(item["text"]):
+                yield Reference(ref.target, kind=ref.kind)
+
+
+@reader("Jupyter notebook", ".ipynb")
+def notebook(text: str) -> Iterator[Reference]:
+    for cell in _objects(_object(text), "cells"):
+        if cell.get("cell_type") != "markdown":
+            continue
+        source = cell.get("source", "")
+        if isinstance(source, list):
+            source = "".join(source)
+        if not isinstance(source, str):
+            raise ValueError("Invalid notebook Markdown.")
+        for ref in markdown(source):
+            if ref.target.startswith("attachment:"):
+                name = ref.target.removeprefix("attachment:")
+                if name not in cell.get("attachments", {}):
+                    yield Reference(name, kind="missing_attachment")
+            else:
+                yield Reference(ref.target, kind=ref.kind)
+
+
+@reader("Godot", ".tscn", ".tres", "project.godot")
+def godot(text: str) -> Iterator[Reference]:
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith((";", "#")):
+            continue
+        for match in re.finditer(r'"res://([^"]+)"', line):
+            yield Reference(match[1], number, "godot")
+
+
+@reader("Media playlist", ".m3u", ".m3u8")
+def playlist(text: str) -> Iterator[Reference]:
+    for number, line in enumerate(text.splitlines(), 1):
+        value = line.strip()
+        if value and not value.startswith("#"):
+            yield Reference(value, number, "path")
+        elif value.startswith("#EXT-X-"):
+            for match in re.finditer(r'URI="([^"]+)"', value):
+                yield Reference(match[1], number)
+
+
+@reader("Kdenlive / MLT", ".kdenlive", ".mlt")
+def kdenlive(text: str) -> Iterator[Reference]:
+    parser = expat.ParserCreate()
+    properties = {"resource", "kdenlive:proxy", "kdenlive:originalurl", "warp_resource"}
+    references = []
+    name, line, pieces = "", 0, []
+
+    def start(tag, attrs):
+        nonlocal name, line, pieces
+        if tag == "property":
+            name, line, pieces = attrs.get("name", ""), parser.CurrentLineNumber, []
+
+    def end(tag):
+        nonlocal name
+        if tag == "property" and name in properties:
+            value = "".join(pieces).strip()
+            if name == "resource":
+                value = re.sub(r"^(?:timewarp:)?-?\d+(?:\.\d+)?:", "", value)
+            if value and value not in {"-", "<producer>", "black", "white"}:
+                if not value.startswith(("#", "0x", "color:", "colour:")):
+                    references.append(Reference(value, line, "path"))
+        if tag == "property":
+            name = ""
+
+    def reject_doctype(*_):
+        raise ValueError("Unsupported document declaration.")
+
+    parser.StartDoctypeDeclHandler = reject_doctype
+    parser.StartElementHandler = start
+    parser.EndElementHandler = end
+    parser.CharacterDataHandler = lambda data: pieces.append(data) if name in properties else None
+    try:
+        parser.Parse(text, True)
+    except expat.ExpatError as exc:
+        raise ValueError("Invalid project XML.") from exc
+    yield from references

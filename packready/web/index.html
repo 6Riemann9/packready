@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; script-src 'nonce-@@NONCE@@'; style-src 'nonce-@@NONCE@@'; connect-src @@CONNECT@@; base-uri 'none'; form-action 'none'">
+  <title>PackReady · Offline project check</title>
+  <style nonce="@@NONCE@@">
+    /* @@LICENSES@@ */
+    @font-face {font-family: "DM Sans"; font-weight: 100 1000; font-display: swap; src: url(data:font/woff2;base64,@@FONT@@) format("woff2");}
+    @font-face {font-family: "PackIcons"; font-display: block; src: url(data:font/woff2;base64,@@ICONS@@) format("woff2");}
+    @@CSS@@
+  </style>
+</head>
+<body data-mode="@@MODE@@">
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="shell bar">
+      <div class="logo"><span class="mark" aria-hidden="true"></span>PackReady</div>
+      <div class="header-actions">
+        <button class="icon-only quiet" id="theme" aria-label="Change color theme" title="Change color theme">
+          <i data-icon="moon"></i>
+        </button>
+        <button class="icon-only quiet" id="about" title="How PackReady works" aria-label="How PackReady works">
+          <i data-icon="help"></i>
+        </button>
+        <button class="button secondary live-only" id="change" title="Open folder" aria-label="Open folder" hidden><i data-icon="folder-open"></i>Open folder</button>
+        <button class="icon-only quiet live-only" id="quit" aria-label="Quit PackReady" title="Quit PackReady">
+          <i data-icon="power"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+  <main class="shell" id="main">
+    <p class="notice error" role="alert" id="error" hidden></p>
+    <p class="visually-hidden" role="status" id="announcement" aria-live="polite"></p>
+    <section class="welcome" id="welcome" hidden>
+      <div class="welcome-text">
+        <h1>Ready to go <br>offline?</h1>
+        <p>Check a project for missing files, cloud-only items and links that could break when you leave.</p>
+        <div class="welcome-actions">
+          <button class="button primary" id="choose"><i data-icon="folder-open"></i>Choose a folder</button>
+          <button class="button text" id="demo">Try a sample<i data-icon="arrow-right"></i></button>
+        </div>
+        <span class="private"><i data-icon="lock"></i>Files stay on this computer</span>
+      </div>
+      <div class="illustration" id="welcome-art"><img alt="" id="luggage" src="data:image/webp;base64,@@ART@@"></div>
+    </section>
+
+    <section id="dashboard" hidden>
+      <div class="project-line">
+        <div class="project-name">
+          <h1 id="project" tabindex="-1"></h1><span class="tag" id="sample-label" hidden>Sample</span>
+          <span class="tag report-only">Saved report</span>
+        </div>
+        <div class="actions">
+          <button class="button secondary live-only" id="rescan"><i data-icon="refresh"></i>Rescan</button>
+          <button class="button secondary live-only" id="compare"><i data-icon="folders"></i>Compare copy</button>
+          <div class="export-wrap">
+            <button class="button primary" id="export" aria-expanded="false" aria-controls="export-choices">
+              <i data-icon="download"></i>Export<i data-icon="chevron-down"></i>
+            </button>
+            <div id="export-choices" class="menu" hidden>
+              <button class="live-only" id="save-html"><i data-icon="browser"></i>Interactive HTML</button>
+              <button id="save-json"><i data-icon="braces"></i>JSON report</button>
+              <button class="live-only" id="hash"><i data-icon="fingerprint"></i>JSON with SHA-256</button>
+              <button id="save-text"><i data-icon="list-check"></i>Text checklist</button>
+              <button id="print"><i data-icon="printer"></i>Print / PDF</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="ticket" id="ticket">
+        <div class="verdict">
+          <div class="state-line">
+            <span id="signal" aria-hidden="true"></span><h2 id="verdict"></h2>
+          </div>
+          <p id="advice"></p>
+          <div id="metrics" class="metrics"></div>
+        </div>
+        <div class="illustration" id="ticket-art"></div>
+      </div>
+      <p class="notice" id="changes" hidden></p>
+      <div class="comparison" id="comparison" hidden></div>
+      <div class="workspace">
+        <div class="controls">
+          <nav aria-label="Report views" id="tabs">
+            <button data-tab="fixes" aria-pressed="true">Fix list<span id="issue-count"></span></button>
+            <button data-tab="files" aria-pressed="false">Files<span id="file-count"></span></button>
+            <button data-tab="details" aria-pressed="false">Scan details</button>
+          </nav>
+          <div class="tools" id="tools">
+            <label class="search"><i data-icon="search"></i>
+              <input type="search" id="search" placeholder="Find a file" aria-label="Search files and references">
+            </label>
+            <select id="filter" aria-label="Filter results"></select>
+          </div>
+        </div>
+        <div id="investigate" class="split">
+          <div class="list-wrap">
+            <div id="results" class="results"></div>
+            <div id="paging" class="paging" hidden>
+              <button class="icon-only secondary" id="prev" aria-label="Previous page"><i data-icon="chevron-left"></i></button>
+              <span id="page-number"></span>
+              <button class="icon-only secondary" id="next" aria-label="Next page"><i data-icon="chevron-right"></i></button>
+            </div>
+          </div>
+          <aside id="inspector" aria-label="Selected item"></aside>
+        </div>
+        <div class="scan-details" id="scan-details" hidden></div>
+      </div>
+      <div id="print-view" hidden></div>
+      <footer><span id="timestamp"></span><span><i data-icon="lock"></i>Local scan</span></footer>
+    </section>
+
+    <section id="stopped" class="stopped" hidden>
+      <h1>PackReady has stopped</h1><p>You can close this tab. Run PackReady again for a new scan.</p>
+    </section>
+  </main>
+  <dialog id="progress" aria-labelledby="phase">
+    <div class="spinner" aria-hidden="true"></div><h2 id="phase">Checking folder</h2>
+    <p id="progress-text"></p><button class="button secondary" id="cancel">Cancel scan</button>
+  </dialog>
+  <dialog id="modal" aria-labelledby="modal-title">
+    <button id="close" class="icon-only quiet" aria-label="Close dialog"><i data-icon="x"></i></button>
+    <h2 id="modal-title"></h2><div id="modal-content"></div>
+  </dialog>
+  <p class="toast" id="toast" role="status" hidden></p>
+  <noscript>Enable JavaScript to view this interactive report, or use the PackReady command line.</noscript>
+  <script nonce="@@NONCE@@" id="data" type="application/json">@@DATA@@</script>
+  <script nonce="@@NONCE@@">const packreadyVersion = "@@VERSION@@"; @@JS@@</script>
+</body>
+</html>

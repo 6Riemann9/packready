@@ -1,0 +1,177 @@
+"""Command-line entry points for scanning, verifying copies and the local dashboard."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+from . import __version__
+from .manifest import read_report, verify
+from .scanner import sample, scan
+
+
+def _write(path: Path, data: bytes, overwrite: bool):
+    """Publish only a complete report. Preserve an existing destination by default."""
+    if not overwrite and os.path.lexists(path):
+        raise ValueError(f"Report already exists: {path}. Choose another name or pass --force.")
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write(data)
+            stream.flush()
+        except BaseException:
+            stream.close()
+            temporary.unlink(missing_ok=True)
+            raise
+    try:
+        if overwrite:
+            temporary.replace(path)
+        elif os.name == "nt":
+            temporary.rename(path)
+        else:
+            os.link(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _terminal(value: str) -> str:
+    return "".join(c if c.isprintable() else "?" for c in value)
+
+
+def _print_report(report):
+    stats = report["summary"]
+    print(f"PackReady · {_terminal(report['project'])} · {report['status']}")
+    print(
+        f"{stats['local_files']} of {stats['files']} files local · "
+        f"{stats['sources']} sources inspected · {stats['references']} references"
+    )
+    print(f"{stats['blockers']} blockers · {stats['review']} to review · {stats['excluded']} excluded")
+    if stats["cloud_files"]:
+        print(f"Cloud file sizes total {stats['cloud_bytes']:,} bytes. Download size may differ.")
+    if not stats["sources"]:
+        print("Inventory only. No supported source files were parsed.")
+    for issue in report["findings"]:
+        print(f"\n[{issue['title']}] {_terminal(issue['target'])}")
+        if issue["hint"]:
+            print(f"  {_terminal(issue['hint'])}")
+        for source in issue["sources"][:5]:
+            line = f":{source['line']}" if source["line"] else ""
+            print(f"  {_terminal(source['file'])}{line}")
+        if issue["occurrences"] > 5:
+            print(f"  {issue['occurrences']} references in total")
+        print(f"  {issue['action']}")
+
+
+def _scan(options):
+    if options.sample and options.folder is not None:
+        raise ValueError("Choose either a folder or --sample.")
+    settings = {"exclude": options.exclude, "hashes": options.hash}
+    report = sample(**settings) if options.sample else scan(options.folder or Path.cwd(), **settings)
+    destinations = [Path(item) for item in (options.html, options.json) if item and item != "-"]
+    if len({path.absolute() for path in destinations}) < len(destinations):
+        raise ValueError("Choose separate HTML and JSON destinations.")
+    if options.html == "-":
+        raise ValueError("Choose a filename for the HTML report.")
+    if not options.force and any(os.path.lexists(path) for path in destinations):
+        raise ValueError("Report already exists. Choose another name or pass --force.")
+    if options.html:
+        from .report import render
+
+        _write(Path(options.html), render(report), options.force)
+    if options.json:
+        content = json.dumps(report, indent=2, allow_nan=False) + "\n"
+        if options.json == "-":
+            sys.stdout.write(content)
+        else:
+            _write(Path(options.json), content.encode("utf-8"), options.force)
+    if options.json != "-":
+        _print_report(report)
+    if options.fail_on == "any":
+        return int(report["status"] != "clear")
+    return int(options.fail_on == "blockers" and report["summary"]["blockers"] > 0)
+
+
+def _verify(options):
+    result = verify(options.folder, read_report(options.manifest), exclude=options.exclude)
+    if options.json:
+        print(json.dumps(result, indent=2))
+    else:
+        print(f"{result['matched']} of {result['expected']} recorded files matched by SHA-256.")
+        for key in ("changed", "missing", "extra", "unverified"):
+            for path in result[key]:
+                print(f"{key}: {_terminal(path)}")
+        if result["partial"]:
+            print("Some directories or files could not be inspected.")
+        print(f"Current offline check: {result['readiness']}.")
+    return 0 if result["match"] else 1
+
+
+def _parser():
+    parser = argparse.ArgumentParser(
+        prog="packready", description="Check a project before going offline."
+    )
+    parser.add_argument("--version", action="version", version=f"PackReady {__version__}")
+    modes = parser.add_subparsers(dest="mode")
+    dashboard = modes.add_parser("ui", help="Open the local dashboard (default)")
+    dashboard.add_argument("folder", nargs="?", type=Path, help="Initial project folder")
+    dashboard.add_argument("--sample", action="store_true", help="Scan the bundled sample")
+    dashboard.add_argument("--no-browser", action="store_true", help="Only print the local URL")
+    check = modes.add_parser("scan", help="Scan a local project or the sample")
+    check.add_argument(
+        "folder", nargs="?", type=Path, help="Project directory (default: current folder)"
+    )
+    check.add_argument("--sample", action="store_true", help="Scan the bundled sample")
+    check.add_argument("--json", metavar="FILE", help="Save JSON or write to stdout with -")
+    check.add_argument("--html", metavar="FILE", help="Save a self-contained interactive report")
+    check.add_argument(
+        "--hash", action="store_true", help="Hash every local file to verify a copy later"
+    )
+    check.add_argument("--force", action="store_true", help="Replace existing report files")
+    check.add_argument(
+        "--fail-on",
+        choices=("none", "blockers", "any"),
+        default="none",
+        help="Exit 1 for blockers, or for any result other than clear",
+    )
+    compare = modes.add_parser("verify", help="Check a copy against a JSON report from scan --hash")
+    compare.add_argument("folder", type=Path)
+    compare.add_argument("manifest", type=Path, help="Reference JSON report")
+    compare.add_argument("--json", action="store_true", help="Write machine-readable differences")
+    for command in (check, compare):
+        command.add_argument(
+            "--exclude",
+            action="append",
+            default=[],
+            metavar="GLOB",
+            help="Skip a name or project-relative glob, repeatable",
+        )
+    return parser
+
+
+def main(argv=None):
+    parser = _parser()
+    options = parser.parse_args(argv)
+    if not options.mode:
+        options = parser.parse_args(["ui"])
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
+    try:
+        if options.mode == "scan":
+            return _scan(options)
+        if options.mode == "verify":
+            return _verify(options)
+        if options.sample and options.folder is not None:
+            raise ValueError("Choose either a folder or --sample.")
+        from .ui import serve
+
+        serve(options.folder, use_sample=options.sample, launch=not options.no_browser)
+        return 0
+    except (OSError, ValueError) as exc:
+        print(f"PackReady: {_terminal(str(exc))}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130

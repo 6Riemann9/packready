@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "packready"
+version = "0.1.0"
+description = "Check which project files and linked assets will be available offline."
+requires-python = ">=3.11"
+readme = "README.md"
+license = {file = "LICENSE"}
+authors = [{name = "PackReady contributors"}]
+keywords = ["offline", "portability", "markdown", "preflight", "obsidian"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Environment :: Console",
+]
+
+[project.urls]
+Repository = "https://github.com/Foxy9795/packready"
+Issues = "https://github.com/Foxy9795/packready/issues"
+
+[project.scripts]
+packready = "packready.cli:main"
+
+[tool.setuptools]
+packages = ["packready"]
+
+[tool.setuptools.package-data]
+packready = ["web/*", "sample/**/*", "sample/*"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 105

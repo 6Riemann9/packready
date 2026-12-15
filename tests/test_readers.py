@@ -1,0 +1,143 @@
+"""Small, shareable format fixtures. Readers must work without the original app."""
+
+import unittest
+
+from packready import readers
+from packready.readers import Reference
+
+
+class ReferenceTests(unittest.TestCase):
+    def test_markdown_destination_syntax_and_title(self):
+        text = r"""# Cover
+![Cover](<images/Alpine lake.png> "Cover")
+[Trail](docs/track_(a).md#lake)
+![Escaped](a\(1\).png)
+![Map][key]
+
+[Key]: maps/file.png 'Map'
+[unused]: ignored.png
+"""
+        self.assertEqual(
+            list(readers.markdown(text)),
+            [
+                Reference("images/Alpine lake.png", 2),
+                Reference("docs/track_(a).md#lake", 3, "link"),
+                Reference("a(1).png", 4),
+                Reference("maps/file.png", 5),
+            ],
+        )
+
+    def test_markdown_ignores_code_blocks_comments_and_escaped_syntax(self):
+        text = r"""<!--
+![Hidden](hidden)
+-->
+~~~md
+[skip](missing)
+~~~
+    ![Indented](test)
+`![Code](code)` \[[skip]] <img src="actual.png">
+[[Guide#Pass|read this]] ![[view.png|640]]
+"""
+        self.assertEqual(
+            list(readers.markdown(text)),
+            [
+                Reference("actual.png", 8),
+                Reference("Guide", 9, "wiki"),
+                Reference("view.png", 9, "wiki"),
+            ],
+        )
+
+    def test_html_combines_sources_and_css(self):
+        text = """<link rel="stylesheet" href="styles.css">
+<link rel="canonical" href="ignore">
+<video src="film.mp4" poster="cover.png"></video>
+<source srcset="small.jpg 1x, big.jpg 2x">
+<style>
+body {background:url('sky.jpg')}
+</style>
+<!-- <img src="no"> -->
+<div style="background: url(b.png)"></div>"""
+        refs = list(readers.web(text))
+        self.assertEqual(
+            [(r.target, r.line) for r in refs],
+            [
+                ("styles.css", 1),
+                ("film.mp4", 3),
+                ("cover.png", 3),
+                ("small.jpg", 4),
+                ("big.jpg", 4),
+                ("sky.jpg", 6),
+                ("b.png", 9),
+            ],
+        )
+
+    def test_data_urls_in_srcset_keep_their_commas(self):
+        refs = list(readers.web('<img srcset="data:image/png;base64,abcd 1x, full.png 2x">'))
+        self.assertEqual([r.target for r in refs], ["data:image/png;base64,abcd", "full.png"])
+
+    def test_css_import_url_and_comment(self):
+        text = "/* url(no) */\n@import 'part.css';\n.x { background: url( a.png ) }"
+        self.assertEqual(list(readers.css(text)), [Reference("part.css", 2), Reference("a.png", 3)])
+
+    def test_canvas_resolves_vault_files_and_text(self):
+        canvas = r'{"nodes":[{"type":"file","file":"shots/f.png"},{"type":"text","text":"[[FAQ]]"}]}'
+        self.assertEqual(
+            list(readers.canvas(canvas)),
+            [
+                Reference("shots/f.png", kind="root"),
+                Reference("FAQ", kind="wiki"),
+            ],
+        )
+
+    def test_godot_ignores_comments(self):
+        source = '; header "res://ignore"\n[ext_resource path="res://assets/t.png" id="1"]'
+        self.assertEqual(list(readers.godot(source)), [Reference("assets/t.png", 2, "godot")])
+
+    def test_gltf_collects_external_images_and_buffers(self):
+        text = '{"asset":{"version":"2.0"},"buffers":[{"uri":"a.bin"}],"images":[{"uri":"b.png"}]}'
+        self.assertEqual(list(readers.gltf(text)), [Reference("a.bin"), Reference("b.png")])
+        for invalid in ("{}", "[1]", '{"asset":{},"images":[1]}', '{"asset":{},"buffers":{}}'):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                list(readers.gltf(invalid))
+
+    def test_notebook_does_not_interpret_code_cells(self):
+        text = """{"cells":[
+            {"cell_type":"code","source":"![ignore](fake.png)"},
+            {"cell_type":"markdown","source":["![ok](attachment:ok)"," ![bad](attachment:oops)"],
+             "attachments":{"ok":{}}},
+            {"cell_type":"markdown","source":"![hi](../image.jpg)"}
+        ]}"""
+        self.assertEqual(
+            list(readers.notebook(text)),
+            [
+                Reference("oops", kind="missing_attachment"),
+                Reference("../image.jpg"),
+            ],
+        )
+
+    def test_playlist_and_hls_media(self):
+        text = '#EXTM3U\n#EXT-X-MAP:URI="seg0.mp4"\nC:\\Videos\\Episode 1.mp4\n'
+        self.assertEqual(
+            list(readers.playlist(text)),
+            [
+                Reference("seg0.mp4", 2),
+                Reference("C:\\Videos\\Episode 1.mp4", 3, "path"),
+            ],
+        )
+
+    def test_kdenlive_proxy_timewarp_and_generated_colour(self):
+        text = """<mlt><producer>
+<property name="resource">timewarp:2.0:clip.mp4</property>
+<property name="kdenlive:proxy">proxy/clip.mp4</property>
+<property name="resource">#ffffff</property>
+<property name="kdenlive:proxy">-</property>
+</producer></mlt>"""
+        self.assertEqual(
+            list(readers.kdenlive(text)),
+            [
+                Reference("clip.mp4", 2, "path"),
+                Reference("proxy/clip.mp4", 3, "path"),
+            ],
+        )
+        with self.assertRaises(ValueError):
+            list(readers.kdenlive("<!DOCTYPE mlt><mlt/>"))
