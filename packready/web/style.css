@@ -141,6 +141,7 @@ select { max-width: 214px; padding-right: 6px; }
 .split.single { grid-template-columns: minmax(0, 1fr); }
 .split { overflow: clip; }
 .list-wrap { min-width: 0; }
+.file-summary { padding: 10px 14px; font-size: .9rem; color: var(--muted); }
 .row { width: 100%; display: grid; align-items: center; grid-template-columns: 38px minmax(0, 1fr) auto 15px; gap: 12px; padding: 16px 19px; min-height: 77px; border-bottom: 1px solid var(--line); }
 .row:last-child { border-bottom: none; }
 .row:hover { background: var(--hover); }
