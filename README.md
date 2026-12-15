@@ -1,21 +1,76 @@
 # PackReady
 
-Check a folder before leaving the network or moving to another computer. PackReady finds missing references, cloud-only files reported by Windows and assets that live outside the folder. View exactly where an issue starts and what to do next.
+**Can you open this project without Wi-Fi?** Check the folder before you leave. Find missing images, music on another drive and files Windows still needs to download. Trace each problem back to the note, page or scene that uses it.
 
-## Try it
+[![Test PackReady](https://github.com/Foxy9795/packready/actions/workflows/tests.yml/badge.svg)](https://github.com/Foxy9795/packready/actions/workflows/tests.yml)
+[![MIT](https://img.shields.io/badge/license-MIT-126250)](LICENSE)
 
-Use Python 3.11 or newer. From this checkout run `python -m packready ui --sample`. On Windows, double-click `PackReady.cmd` and choose **Try a sample**. The sample deliberately includes missing dependencies.
+[Try the sample](#try-it-in-a-minute) · [What it checks](#what-it-checks) · [Make a travel copy](#make-a-travel-copy) · [Contribute](CONTRIBUTING.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/report-dark.png">
+  <img src="docs/report.png" alt="PackReady shows four blockers and one case mismatch in an Alpine field guide. The selected missing map is linked from two notes on line 5.">
+</picture>
+
+## Try it in a minute
+
+Download and extract the [source ZIP](https://github.com/Foxy9795/packready/archive/refs/heads/main.zip) or clone the repo. Use **Python 3.11 or newer**. The scanner and dashboard use the standard library.
+
+- **Windows** — double-click `PackReady.cmd` and choose **Try a sample**. You can also drop a project folder onto the launcher.
+- **macOS, Linux or Windows** — in the extracted folder, run `python -m packready ui --sample`. Use `python3` if that is your Python 3 command.
+- **Without a folder picker** — run `python -m packready ui "path/to/project"`. The graphical folder and save dialogs use Tk, which is optional for the CLI.
+
+The sample has four blockers and one item to review. Select **Contour map.pdf** to see both notes that refer to it. For your own folder, use **Open folder**, fix issues in your editor, then press **Rescan**. Search the **Files** tab to check what will travel. **Scan details** shows which formats were read and what was skipped.
+
+The dashboard runs on `127.0.0.1` with a new port each time. It keeps scan results in memory and bundles its fonts, icons and illustration. Use the power button or Ctrl+C to quit. A closed tab leaves the server idle for up to 30 minutes.
+
+## What it checks
+
+| Project | References PackReady looks for |
+| --- | --- |
+| Markdown and Obsidian | Local links, images, reference definitions, wiki links, embeds and Canvas file nodes |
+| Static sites | HTML and SVG assets, stylesheets, responsive images, CSS imports and URLs |
+| Jupyter | Markdown cell images, links and missing cell attachments |
+| Godot and glTF | Quoted `res://` paths in text scenes and resources, external buffers and textures in `.gltf` |
+| Playlists and video | M3U/M3U8 entries, HLS URI attributes and selected Kdenlive/MLT resource and proxy paths |
+| Every folder | File inventory, skipped links, Windows offline and recall flags, optional SHA-256 hashes |
+
+A **blocker** means something the project needs may be missing from the copy. A **review** points to uncertainty, such as capitalization, ambiguous filenames or an unreadable source. If a missing file has a namesake elsewhere, PackReady suggests where to look. It never rewrites your project.
+
+A clear scan only covers the references PackReady could read. Open the final copy offline in its original app to test plug-ins, generated paths and other runtime needs. See [coverage, exclusions and limitations](docs/coverage.md).
+
+## Make a travel copy
+
+1. Review the inventory. The ZIP includes **all included files**, even hidden or unreferenced ones. Check for private material before sharing.
+2. Choose **Export → Verified travel ZIP** and save outside the project. PackReady scans again, checks filenames for portability, writes a new ZIP and reopens it to check each file by SHA-256. An incomplete inventory or a blocker prevents packing.
+3. Extract on the destination computer. Use **Compare copy** against the original, or run `verify` against the included manifest. A matching copy can still have items to review.
+
+You can also export a standalone, interactive HTML report, a text checklist, JSON or a printable summary. Reports include filenames and may include hostnames. Keep them private when the project is private.
 
 ## Command line
 
+Run these from the checkout, or install with `python -m pip install .` and use `packready` in place of `python -m packready`.
+
 ```sh
 python -m packready scan ./project
-python -m packready scan ./project --html trip.packready.html --json trip.packready.json --hash
+python -m packready scan ./project --html trip.packready.html --hash --json trip.packready.json
 python -m packready verify ./copy trip.packready.json
+
+python -m packready bundle ./project ./travel.zip
+# After extracting travel.zip into ./destination
+python -m packready verify ./destination ./destination/.packready/manifest.json
 ```
 
-The scanner uses local metadata and static references. Scripts, installed software, and generated paths need their own offline test. The app uses the Python standard library and an optional native Tk folder picker.
+For a build check, run `python -m packready scan ./project --exclude "drafts/" --fail-on blockers --json -`. Repeat `--exclude` for more patterns. Use the same exclusions when comparing a separately copied folder. Report files need new names unless you explicitly pass `--force`. ZIP files always need new names.
 
-## License
+| Exit | Meaning |
+| --- | --- |
+| 0 | Command completed and any selected check passed. Plain `scan` reports findings without failing. |
+| 1 | Copy differs, or `--fail-on blockers` / `--fail-on any` was triggered. The latter also flags an empty scan. |
+| 2 | Invalid input, unreadable project or failed operation |
 
-[MIT](LICENSE). The bundled [DM Sans](packready/web/DM-Sans-LICENSE.txt) and [Tabler icons](packready/web/Tabler-LICENSE.txt) retain their respective licenses.
+## Help improve PackReady
+
+[Pick a good first issue](https://github.com/Foxy9795/packready/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) or [report a missed asset](https://github.com/Foxy9795/packready/issues/new/choose). A tiny invented project with one broken reference is especially useful. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to add a file reader and test it without installing the original app.
+
+Code is available under the [MIT license](LICENSE). See [artwork and font credits](docs/credits.md) for bundled assets.

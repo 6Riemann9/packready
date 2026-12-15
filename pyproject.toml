@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,8 @@ version = "0.1.0"
 description = "Check which project files and linked assets will be available offline."
 requires-python = ">=3.11"
 readme = "README.md"
-license = {file = "LICENSE"}
+license = "MIT"
+license-files = ["LICENSE", "packready/web/*-LICENSE.txt"]
 authors = [{name = "PackReady contributors"}]
 keywords = ["offline", "portability", "markdown", "preflight", "obsidian"]
 classifiers = [
@@ -26,6 +27,7 @@ packready = "packready.cli:main"
 
 [tool.setuptools]
 packages = ["packready"]
+include-package-data = false
 
 [tool.setuptools.package-data]
 packready = ["web/*", "sample/**/*", "sample/*"]
@@ -33,3 +35,6 @@ packready = ["web/*", "sample/**/*", "sample/*"]
 [tool.ruff]
 target-version = "py311"
 line-length = 105
+
+[tool.ruff.lint]
+select = ["E9", "F", "I", "B", "UP"]

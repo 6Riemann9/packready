@@ -46,7 +46,7 @@ class Index:
         self.skipped = skipped
         self.folded: dict[str, list[str]] = defaultdict(list)
         self.filenames: dict[str, list[str]] = defaultdict(list)
-        for path in paths | directories:
+        for path in sorted(paths | directories):
             self.folded[path.casefold()].append(path)
             if path in paths:
                 self.filenames[posixpath.basename(path).casefold()].append(path)
@@ -64,6 +64,18 @@ class Index:
             if posixpath.join(folder, "project.godot") in self.paths:
                 return folder
             folder = posixpath.dirname(folder)
+        return ""
+
+    def _possible_copy(self, target: str) -> str:
+        matches = self.filenames.get(posixpath.basename(target).casefold(), [])
+        if len(matches) == 1:
+            return f"Same filename elsewhere in the project: {matches[0]}. Check it before relinking."
+        if len(matches) > 1:
+            return (
+                f"{len(matches)} possible matches by filename, including "
+                + " and ".join(matches[:2])
+                + "."
+            )
         return ""
 
     def _wiki(self, target: str, source: str) -> Result:
@@ -88,7 +100,7 @@ class Index:
                 result = self._lookup(candidate, link=False)
                 if result.kind != "missing":
                     return result
-        return Result("missing", target)
+        return Result("missing", target, self._possible_copy(target))
 
     def _lookup(self, path: str, *, link: bool) -> Result:
         if path in self.paths:
@@ -103,7 +115,7 @@ class Index:
         skipped = self._skipped_ancestor(path)
         if skipped:
             return Result("excluded", skipped)
-        return Result("missing", path)
+        return Result("missing", path, self._possible_copy(path))
 
     def resolve(self, source: str, ref: Reference) -> Result | None:
         value = ref.target.strip()
@@ -126,12 +138,12 @@ class Index:
             return None
         value = value.replace("\\", "/")
         if lower.startswith("file:"):
-            return Result("external", _masked_local(value[5:].lstrip("/")))
+            return Result("external", _masked_local(value[5:].lstrip("/")), self._possible_copy(value))
         if value.startswith("/") or re.match(r"^[A-Za-z]:", value):
-            return Result("external", _masked_local(value))
+            return Result("external", _masked_local(value), self._possible_copy(value))
         if re.match(r"^[A-Za-z][\w+.-]*:", value) or "\x00" in value:
             return Result("dynamic", source)
-        if any(token in value for token in ("{{", "}}", "$" + "{", "<%", "$(", "*", "%0")):
+        if any(token in value for token in ("{{", "}}", "${", "<%", "$(", "*", "%0")):
             return Result("dynamic", source)
         base = posixpath.dirname(source)
         if ref.kind == "root":
@@ -140,7 +152,7 @@ class Index:
             base = self._project_base(source)
         path = posixpath.normpath(posixpath.join(base, value))
         if path == ".." or path.startswith("../"):
-            return Result("external", _masked_local(value))
+            return Result("external", _masked_local(value), self._possible_copy(value))
         if ref.kind == "wiki":
             return self._wiki(value, source)
         return self._lookup(path, link=ref.kind == "link")

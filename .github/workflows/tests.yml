@@ -1,0 +1,84 @@
+name: Test PackReady
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: '3.11'
+          - os: windows-latest
+            python: '3.12'
+          - os: macos-latest
+            python: '3.13'
+          - os: ubuntu-latest
+            python: '3.14'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -s tests -v
+      - name: Install the package and use it outside the checkout
+        shell: bash
+        run: |
+          python -m pip install --no-deps .
+          cd "$RUNNER_TEMP"
+          packready scan --sample --html sample.packready.html --json sample.packready.json --hash
+          python -c "import json; assert json.load(open('sample.packready.json'))['summary']['blockers'] == 4"
+      - name: Check the Windows launcher
+        if: runner.os == 'Windows'
+        run: python -m tools.check_launcher .\PackReady.cmd
+
+  dashboard:
+    name: Chromium dashboard and offline report
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright==1.64.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m tools.browser_smoke
+
+  windows:
+    name: Package and launch Windows app
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pyinstaller==6.19.0
+      - run: .\tools\build_windows.ps1
+      - run: python -m tools.check_launcher .\dist\PackReady.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: PackReady-Windows-x64
+          path: |
+            dist/PackReady.exe
+            LICENSE
+            README.md
+          if-no-files-found: error

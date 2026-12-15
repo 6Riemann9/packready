@@ -1,0 +1,27 @@
+name: Report a scan problem
+description: A missed asset, an incorrect warning, or trouble using PackReady
+title: "[Scan] "
+labels: ["bug"]
+body:
+  - type: input
+    id: platform
+    attributes:
+      label: Environment
+      description: PackReady version, OS and source app version, if relevant
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Minimal example
+      description: Include a tiny synthetic folder tree and the exact link or setting needed to reproduce it. Replace personal paths, usernames and private URLs.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect and what happened?
+      description: Please share the finding and any steps needed to reproduce it. Leave real project archives and personal data out of the issue.
+    validations:
+      required: true

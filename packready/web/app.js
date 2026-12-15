@@ -197,7 +197,7 @@ function showChanges(old) {
     return;
   }
   byId("changes").hidden = false;
-  byId("changes").textContent = "Since the previous scan, " + num(gone) + " findings cleared and " + num(added) + " appeared.";
+  byId("changes").textContent = "Since the previous scan, " + plural(gone, "finding") + " cleared and " + num(added) + " appeared.";
 }
 
 function showReport(data) {

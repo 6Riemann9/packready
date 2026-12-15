@@ -93,6 +93,16 @@ class ProjectTests(unittest.TestCase):
         self.put("notes/plan.canvas", '{"nodes":[{"type":"file","file":"nested/game/art.png"}]}')
         self.assertEqual(scan(self.root)["summary"]["resolved"], 3)
 
+    def test_moved_file_suggestion_never_marks_a_broken_reference_resolved(self):
+        self.put("index.md", "![before](old/summit.png)")
+        self.put("new/summit.png", b"similar")
+        report = scan(self.root)
+        self.assertIn("new/summit.png", report["findings"][0]["hint"])
+        self.assertEqual(report["summary"]["resolved"], 0)
+        self.assertEqual(report["status"], "blocked")
+        self.put("other/summit.png", b"alternative")
+        self.assertIn("2 possible matches", scan(self.root)["findings"][0]["hint"])
+
     def test_case_review_uses_actual_spelling(self):
         self.put("index.md", "![intro](photos/card.PNG)")
         self.put("Photos/card.png", b"data")
