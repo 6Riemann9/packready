@@ -233,6 +233,9 @@ dialog h2 { padding-right: 42px; }
   #inspector { display: none; }
   .controls { flex-direction: column; align-items: stretch; }
   .tools select { width: 43%; }
+  .tools:has(#file-sort:not([hidden])) { flex-wrap: wrap; }
+  .tools:has(#file-sort:not([hidden])) .search { flex-basis: 100%; }
+  .tools:has(#file-sort:not([hidden])) select { flex: 1; min-width: 0; }
   .search { flex: 1; }
   .search input { width: 100%; min-width: 0; }
   .row[aria-current="true"] { box-shadow: none; background: var(--surface); }

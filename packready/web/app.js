@@ -369,6 +369,15 @@ function fileSummary(files) {
   return unknown ? total + " known / " + plural(unknown, "unknown size") : total;
 }
 
+function compareFileSize(a, b) {
+  if (a.size == null && b.size != null) return 1;
+  if (a.size != null && b.size == null) return -1;
+  const bySize = (b.size ?? 0) - (a.size ?? 0);
+  const nameA = a.path.split("/").pop();
+  const nameB = b.path.split("/").pop();
+  return bySize || nameA.localeCompare(nameB) || a.path.localeCompare(b.path);
+}
+
 function applyFilters(preferred) {
   const query = byId("search").value.trim().toLowerCase();
   const filter = byId("filter").value;
@@ -379,6 +388,7 @@ function applyFilters(preferred) {
     if ((item.target || item.path).toLowerCase().includes(query)) return true;
     return item.sources?.some(location => referenceLabel(location).toLowerCase().includes(query));
   });
+  if (view === "files" && byId("file-sort").value === "size") filtered.sort(compareFileSize);
   const fixes = byId("fix-summary");
   if (view !== "fixes") fixes.textContent = "";
   else if (!all.length) fixes.textContent = "Your fix list is clear";
@@ -432,6 +442,7 @@ function setView(name, preferred) {
   byId("tools").hidden = details;
   byId("investigate").hidden = details;
   byId("scan-details").hidden = !details;
+  byId("file-sort").hidden = name !== "files";
   if (details) return showDetails();
   byId("search").value = "";
   const choices = new Map();
@@ -449,6 +460,7 @@ function setView(name, preferred) {
 
 byId("search").oninput = () => applyFilters();
 byId("filter").onchange = () => applyFilters();
+byId("file-sort").onchange = () => applyFilters();
 byId("prev").onclick = () => { page--; renderResults(); byId("tabs").scrollIntoView(); };
 byId("next").onclick = () => { page++; renderResults(); byId("tabs").scrollIntoView(); };
 for (const button of byId("tabs").querySelectorAll("button")) button.onclick = () => setView(button.dataset.tab);

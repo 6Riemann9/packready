@@ -105,6 +105,8 @@ def run(browser, folder, screenshots):
     for i in range(45):
         (project / f"note-{i:02}.txt").write_text("Synthetic data", encoding="utf-8")
 
+    (project / "note-44.txt").write_bytes(b"x" * 320)
+
     with running_app() as (server, session):
         ctx = browser.new_context(viewport={"width": 1420, "height": 962}, color_scheme="light")
         page = ctx.new_page()
@@ -202,9 +204,27 @@ def run(browser, folder, screenshots):
         total = page.evaluate("n => new Intl.NumberFormat().format(n)", total_bytes)
         expect(summary).to_have_text(f"47 files / {total} bytes")
         search_with_shortcut(page, "previous text", "note-")
-        expect(summary).to_have_text("45 files / 630 bytes")
+        expect(summary).to_have_text("45 files / 936 bytes")
+        sort = page.get_by_role("combobox", name="Sort files")
+        largest = page.locator('.row[title="note-44.txt"]')
+        expect(largest).to_have_count(0)
+        expect(sort).to_have_value("name")
+        sort.focus()
+        sort.press("End")
+        expect(sort).to_have_value("size")
+        expect(page.locator(".row").first).to_have_attribute("title", "note-44.txt")
+        expect(page.locator(".row").nth(1)).to_have_attribute("title", "note-00.txt")
+        expect(summary).to_have_text("45 files / 936 bytes")
+        sort.press("Home")
+        expect(page.locator(".row").first).to_have_attribute("title", "note-00.txt")
+        expect(largest).to_have_count(0)
         page.set_viewport_size({"width": 390, "height": 844})
         check_width(page)
+        expect(sort).to_be_visible()
+        sort.select_option("size")
+        expect(page.locator(".row").first).to_have_attribute("title", "note-44.txt")
+        save_screen(page, screenshots, "file-sort-mobile")
+        sort.select_option("name")
         page.get_by_role("button", name="Switch to light mode").click()
         expect(summary).to_be_visible()
         check_width(page)
@@ -215,6 +235,7 @@ def run(browser, folder, screenshots):
         expect(summary).to_have_text(f"47 files / {total} bytes")
         page.locator('[data-tab="fixes"]').click()
         expect(summary).to_be_hidden()
+        expect(sort).to_be_hidden()
         page.locator('[data-tab="files"]').click()
         expect(page.locator(".row")).to_have_count(40)
         page.locator("#next").click()
@@ -247,6 +268,8 @@ def run(browser, folder, screenshots):
         page.locator("#comparison summary").click()
         expect(page.locator("#comparison")).to_contain_text("missing.png")
 
+        page.locator('[data-tab="files"]').click()
+        sort.select_option("size")
         for name, suffix in (
             ("save-text", "txt"),
             ("save-json", "json"),
@@ -261,6 +284,8 @@ def run(browser, folder, screenshots):
             destination = folder / ("export." + suffix)
             result.value.save_as(destination)
             assert destination.stat().st_size > 0
+        inventory_paths = [file["path"] for file in json.loads((folder / "export.json").read_bytes())["files"]]
+        assert inventory_paths == sorted(inventory_paths)
         hashed = json.loads((folder / "export.hashed.json").read_bytes())
         assert len(hashed["files"]) == 48 and all("sha256" in f for f in hashed["files"])
         exported = folder / "export.html"
@@ -277,6 +302,14 @@ def run(browser, folder, screenshots):
         ctx.set_offline(True)
         page.goto(exported.as_uri())
         expect(page.locator("#project")).to_have_text(project.name)
+        page.locator('[data-tab="files"]').click()
+        search.fill("note-")
+        expect(largest).to_have_count(0)
+        sort.select_option("size")
+        expect(page.locator(".row").first).to_have_attribute("title", "note-44.txt")
+        expect(summary).to_have_text("45 files / 936 bytes")
+        sort.select_option("name")
+        expect(largest).to_have_count(0)
         page.locator('[data-tab="fixes"]').click()
         search.fill("nonexistent-asset")
         expect(fixes).to_have_text("Your fix list is clear")
