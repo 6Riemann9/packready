@@ -50,6 +50,16 @@ def check_width(page):
     )
 
 
+def search_with_shortcut(page, previous, replacement):
+    search = page.locator("#search")
+    search.fill(previous)
+    page.locator('#tabs button[aria-pressed="true"]').focus()
+    page.keyboard.press("/")
+    expect(search).to_be_focused()
+    page.keyboard.type(replacement)
+    expect(search).to_have_value(replacement)
+
+
 def save_screen(page, destination, name):
     if destination:
         destination.mkdir(parents=True, exist_ok=True)
@@ -78,6 +88,10 @@ def run(browser, folder, screenshots):
         page.on("request", lambda request: requests.append(request.url))
         page.goto(server.url + "/#" + server.key)
         expect(page.get_by_role("heading", name="Ready to go offline?")).to_be_visible()
+        help_button = page.get_by_role("button", name="How PackReady works")
+        help_button.focus()
+        page.keyboard.press("/")
+        expect(help_button).to_be_focused()
         check_width(page)
         save_screen(page, screenshots, "welcome")
         page.get_by_role("button", name="Try a sample").click()
@@ -93,6 +107,10 @@ def run(browser, folder, screenshots):
         expect(fixes).to_have_attribute("aria-live", "polite")
         total = fixes.inner_text()
         expect(fixes).to_contain_text("findings")
+        search_with_shortcut(page, "previous text", "Contour")
+        expect(fixes).to_have_text("1 finding")
+        page.keyboard.press("/")
+        expect(search).to_have_value("Contour/")
         for query, message in (
             ("Contour", "1 finding"),
             ("nonexistent-asset", "No matching findings"),
@@ -106,9 +124,18 @@ def run(browser, folder, screenshots):
         page.locator("#search").fill("")
         page.locator("#filter").select_option("missing")
         expect(page.locator(".row")).to_have_count(2)
-        page.get_by_role("button", name="Scan details").click()
+        details = page.get_by_role("button", name="Scan details")
+        details.click()
         expect(page.locator("#scan-details")).to_contain_text("Markdown & Obsidian")
+        page.keyboard.press("/")
+        expect(details).to_be_focused()
         page.locator('[data-tab="fixes"]').click()
+        help_button.click()
+        help_dialog = page.get_by_role("dialog", name="How PackReady works")
+        expect(help_dialog).to_contain_text("Press / on Fix list or Files")
+        page.keyboard.press("/")
+        expect(help_dialog.get_by_role("button", name="Close dialog")).to_be_focused()
+        help_dialog.get_by_role("button", name="Close dialog").click()
         page.locator("#export").click()
         page.locator("#bundle").click()
         expect(page.get_by_role("dialog")).to_contain_text("no blockers")
@@ -129,7 +156,7 @@ def run(browser, folder, screenshots):
         summary = page.locator("#file-summary")
         total = sum(path.stat().st_size for path in project.iterdir())
         expect(summary).to_have_text(f"47 files / {total} bytes")
-        page.locator("#search").fill("note-")
+        search_with_shortcut(page, "previous text", "note-")
         expect(summary).to_have_text("45 files / 630 bytes")
         page.set_viewport_size({"width": 390, "height": 844})
         check_width(page)
@@ -212,7 +239,7 @@ def run(browser, folder, screenshots):
         expect(page.locator("#rescan")).to_be_hidden()
         expect(page.locator("#comparison")).to_contain_text("1 changed")
         page.locator('[data-tab="files"]').click()
-        page.locator("#search").fill("missing.png")
+        search_with_shortcut(page, "previous text", "missing.png")
         expect(summary).to_have_text("1 file / 16 bytes")
         expect(page.locator(".row")).to_have_count(1)
         expect(page.locator("#inspector")).to_contain_text("SHA-256")
