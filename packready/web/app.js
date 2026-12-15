@@ -313,7 +313,8 @@ function resultRow(item, index) {
   const tile = element("span", "file-icon");
   tile.append(icon(fileIcon(name)));
   const meta = element("span", "meta");
-  const fields = [folder];
+  const fields = [item.kind ? folder : name];
+  if (!item.kind) row.classList.add("inventory-row");
   if (item.kind) {
     if (item.occurrences) fields.push(plural(item.occurrences, "reference"));
     else fields.push(item.size == null ? "Project check" : size(item.size));
