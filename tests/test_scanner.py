@@ -25,6 +25,23 @@ class ProjectTests(unittest.TestCase):
         path.write_bytes(contents.encode("utf-8") if isinstance(contents, str) else contents)
         return path
 
+    def test_tiled_map_reports_its_tileset_image_until_it_is_added(self):
+        self.put("maps/level.tmj", '{"tilesets":[{"firstgid":1,"source":"../art/ground.tsj"}]}')
+        self.put("art/ground.tsj", '{"image":"ground.png"}')
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["sources"], 2)
+        self.assertEqual(report["summary"]["references"], 2)
+        self.assertEqual(report["summary"]["resolved"], 1)
+        self.assertEqual(len(report["findings"]), 1)
+        finding = report["findings"][0]
+        self.assertEqual((finding["kind"], finding["target"]), ("missing", "art/ground.png"))
+        self.assertEqual(finding["sources"], [{"file": "art/ground.tsj", "line": None}])
+
+        self.put("art/ground.png", b"synthetic")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["resolved"], 2)
+        self.assertEqual(report["findings"], [])
+
     def test_sample_runs_all_the_way_through_real_readers(self):
         report = sample(hashes=True)
         self.assertEqual(report["status"], "blocked")

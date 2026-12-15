@@ -286,6 +286,45 @@ def gltf(text: str) -> Iterator[Reference]:
                 yield Reference(item["uri"])
 
 
+def _tiled_path(data: dict, field: str) -> Iterator[Reference]:
+    if field in data:
+        value = data[field]
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"Invalid Tiled {field} path.")
+        yield Reference(value, kind="path")
+
+
+def _tiled_images(data: dict) -> Iterator[Reference]:
+    yield from _tiled_path(data, "image")
+    for tile in _objects(data, "tiles"):
+        yield from _tiled_path(tile, "image")
+
+
+@reader("Tiled JSON", ".tmj")
+def tiled_map(text: str) -> Iterator[Reference]:
+    data = _object(text)
+    for tileset in _objects(data, "tilesets"):
+        if "source" in tileset:
+            yield from _tiled_path(tileset, "source")
+        else:
+            yield from _tiled_images(tileset)
+
+    layers = [iter(_objects(data, "layers"))]
+    while layers:
+        layer = next(layers[-1], None)
+        if layer is None:
+            layers.pop()
+        elif layer.get("type") == "group":
+            layers.append(iter(_objects(layer, "layers")))
+        elif layer.get("type") == "imagelayer":
+            yield from _tiled_path(layer, "image")
+
+
+@reader("Tiled JSON", ".tsj")
+def tiled_tileset(text: str) -> Iterator[Reference]:
+    yield from _tiled_images(_object(text))
+
+
 @reader("Obsidian Canvas", ".canvas")
 def canvas(text: str) -> Iterator[Reference]:
     for item in _objects(_object(text), "nodes"):
