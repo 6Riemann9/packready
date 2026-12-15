@@ -7,6 +7,41 @@ from packready.readers import Reference
 
 
 class ReferenceTests(unittest.TestCase):
+    def test_tiled_declared_paths_ignore_properties(self):
+        _, read_map = readers.reader_for("level.TMJ")
+        _, read_tileset = readers.reader_for("ground.tsj")
+        for name in ("map.json", "map.tmx", "ground.tsx"):
+            self.assertIsNone(readers.reader_for(name))
+        self.assertEqual(list(read_map('''{
+          "tilesets":[
+            {"source":"../art/ground.tsj"},
+            {"image":"atlas.png","tiles":[{"id":1,"image":"tile.png"}]}
+          ],
+          "layers":[
+            {"type":"group","layers":[{"type":"imagelayer","image":"sky.png"}]},
+            {"type":"objectgroup","properties":[{"name":"label","value":"ignored.png"}]}
+          ],
+          "properties":[{"name":"file","type":"file","value":"ignored.png"}]
+        }''')), [
+            Reference("../art/ground.tsj", kind="path"),
+            Reference("atlas.png", kind="path"),
+            Reference("tile.png", kind="path"),
+            Reference("sky.png", kind="path"),
+        ])
+        self.assertEqual(list(read_tileset('''{
+          "image":"terrain #3.png",
+          "tiles":[{"id":1,"image":"piece.png"},{"id":2}],
+          "properties":[{"name":"meta","value":"ignored.png"}]
+        }''')), [
+            Reference("terrain #3.png", kind="path"),
+            Reference("piece.png", kind="path"),
+        ])
+
+    def test_tiled_rejects_invalid_declared_image(self):
+        _, read_tileset = readers.reader_for("ground.tsj")
+        with self.assertRaisesRegex(ValueError, "image"):
+            list(read_tileset('{"image":12}'))
+
     def test_rst_directives_skip_options_captions_and_literal_examples(self):
         text = """.. image:: images/present.png
    :alt: A lake
