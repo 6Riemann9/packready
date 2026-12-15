@@ -279,10 +279,25 @@ dialog h2 { padding-right: 42px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media print {
-  :root { --page: white !important; --ink: black !important; --muted: #333 !important; }
+  :root, :root[data-theme="dark"] {
+    color-scheme: light;
+    --page: #fff;
+    --surface: #fff;
+    --ink: #000;
+    --muted: #333;
+    --line: #ccc;
+    --brand: #333;
+    --primary: #333;
+    --on-primary: #fff;
+    --ticket-border: #aaa;
+    --red: #222;
+    --amber: #333;
+  }
   .shell { width: 100%; }
   .header-actions, .actions, .workspace, #ticket-art, #toast, #changes, .skip, dialog { display: none !important; }
-  #print-view { display: block !important; }
+  #print-view { display: block !important; overflow-wrap: anywhere; }
+  #print-view section { margin-top: 16px; }
+  #print-view h2 { break-after: avoid; }
   .ticket { display: block; min-height: 0; background: white; padding: 5px 15px; }
   #print-view article { break-inside: avoid; padding: 12px 0; border-bottom: 1px solid #ddd; overflow-wrap: anywhere; }
   #print-view p { margin-top: 5px; }
