@@ -324,6 +324,14 @@ def godot(text: str) -> Iterator[Reference]:
             yield Reference(match[1], number, "godot")
 
 
+@reader("PLS playlist", ".pls")
+def pls(text: str) -> Iterator[Reference]:
+    for number, line in enumerate(text.splitlines(), 1):
+        key, _, value = line.partition("=")
+        if re.fullmatch(r"file[0-9]+", key.strip(), re.IGNORECASE) and value.strip():
+            yield Reference(value.strip(), number, "path")
+
+
 @reader("Media playlist", ".m3u", ".m3u8")
 def playlist(text: str) -> Iterator[Reference]:
     for number, line in enumerate(text.splitlines(), 1):

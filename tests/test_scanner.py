@@ -35,6 +35,18 @@ class ProjectTests(unittest.TestCase):
         self.assertTrue(all("sha256" in f for f in report["files"]))
         self.assertNotIn(str(scanner.SAMPLE_ROOT), json.dumps(report))
 
+    def test_pls_local_missing_and_remote_tracks(self):
+        self.put("music/set.pls", "[playlist]\nFile1=audio/Lake day.ogg\nTitle1=Lake day\n"
+                 "File2=audio/missing.ogg\nFile3=https://example.org/radio\n")
+        self.put("music/audio/Lake day.ogg")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["resolved"], 1)
+        by_kind = {item["kind"]: item for item in report["findings"]}
+        self.assertEqual(set(by_kind), {"missing", "remote"})
+        self.assertEqual(by_kind["missing"]["target"], "music/audio/missing.ogg")
+        for kind, line in (("missing", 4), ("remote", 5)):
+            self.assertEqual(by_kind[kind]["sources"], [{"file": "music/set.pls", "line": line}])
+
     def test_read_only_hashing_and_unicode(self):
         source = self.put("notes/é.md", "[![Cover](../旅%20map.jpg)](../home.md#hello)")
         self.put("旅 map.jpg", b"fixture")
