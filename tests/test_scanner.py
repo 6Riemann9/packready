@@ -35,17 +35,6 @@ class ProjectTests(unittest.TestCase):
         self.assertTrue(all("sha256" in f for f in report["files"]))
         self.assertNotIn(str(scanner.SAMPLE_ROOT), json.dumps(report))
 
-    def test_rst_images_relative_to_document(self):
-        self.put("docs/guide.rst", ".. image:: images/Lake day.png\n   :alt: A lake\n\n"
-                 ".. figure:: images/missing.png\n\n.. image:: https://example.org/map.png\n")
-        self.put("docs/images/Lake day.png")
-        report = scan(self.root)
-        self.assertEqual(report["summary"]["resolved"], 1)
-        findings = {item["kind"]: item for item in report["findings"]}
-        self.assertEqual(set(findings), {"missing", "remote"})
-        self.assertEqual(findings["missing"]["target"], "docs/images/missing.png")
-        self.assertEqual(findings["missing"]["sources"], [{"file": "docs/guide.rst", "line": 4}])
-
     def test_read_only_hashing_and_unicode(self):
         source = self.put("notes/é.md", "[![Cover](../旅%20map.jpg)](../home.md#hello)")
         self.put("旅 map.jpg", b"fixture")
@@ -113,6 +102,17 @@ class ProjectTests(unittest.TestCase):
     def test_invalid_webmanifest_requires_review(self):
         self.put("site.webmanifest", '{"screenshots":[{"src":false}]}')
         self.assertEqual(scan(self.root)["status"], "review")
+
+    def test_rst_images_relative_to_document(self):
+        self.put("docs/guide.rst", ".. image:: images/Lake day.png\n   :alt: A lake\n\n"
+                 ".. figure:: images/missing.png\n\n.. image:: https://example.org/map.png\n")
+        self.put("docs/images/Lake day.png")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["resolved"], 1)
+        findings = {item["kind"]: item for item in report["findings"]}
+        self.assertEqual(set(findings), {"missing", "remote"})
+        self.assertEqual(findings["missing"]["target"], "docs/images/missing.png")
+        self.assertEqual(findings["missing"]["sources"], [{"file": "docs/guide.rst", "line": 4}])
 
     def test_format_specific_bases(self):
         self.put("nested/game/project.godot", '[application]\nconfig/icon="res://art.png"')
