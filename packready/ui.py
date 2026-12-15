@@ -262,8 +262,8 @@ class Handler(BaseHTTPRequestHandler):
             session.cancel.set()
             self._json(session.state())
         elif self.path == "/api/quit":
-            self._json({"stopped": True})
             session.exit.set()
+            self._json({"stopped": True})
         elif self.path.startswith("/api/") and self.path[5:] in ACTIONS:
             try:
                 session.begin(self.path[5:])

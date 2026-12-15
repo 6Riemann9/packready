@@ -225,6 +225,12 @@ function tagFor(item) {
   return element("span", "tag " + style, labels[state]);
 }
 
+function referenceLabel(ref, compactLine = false) {
+  const part = ref.part ? " · " + ref.part : "";
+  const suffix = ref.line ? (compactLine ? ":" + ref.line : " · line " + num(ref.line)) : "";
+  return ref.file + part + suffix;
+}
+
 function detailsFor(item) {
   const details = element("div");
   details.id = "item-detail";
@@ -239,8 +245,7 @@ function detailsFor(item) {
       details.append(element("h3", "detail-head", "Referenced by"));
       for (const source of item.sources) {
         const location = element("div", "location");
-        const suffix = source.line ? " · line " + num(source.line) : "";
-        location.append(icon("file-text"), element("span", "", source.file + suffix));
+        location.append(icon("file-text"), element("span", "", referenceLabel(source)));
         details.append(location);
       }
       if (item.occurrences > item.sources.length) {
@@ -360,7 +365,7 @@ function applyFilters(preferred) {
     if (filter && filter !== (item.kind || item.availability)) return false;
     if (!query) return true;
     if ((item.target || item.path).toLowerCase().includes(query)) return true;
-    return item.sources?.some(location => location.file.toLowerCase().includes(query));
+    return item.sources?.some(location => referenceLabel(location).toLowerCase().includes(query));
   });
   page = preferred ? Math.max(0, Math.floor(filtered.indexOf(preferred) / pageSize)) : 0;
   selected = preferred || null;
@@ -465,7 +470,7 @@ byId("save-text").onclick = () => {
   for (const item of report.findings) {
     lines.push("[ ] " + item.title + " — " + item.target, "    " + item.action);
     if (item.hint) lines.push("    " + item.hint);
-    for (const ref of item.sources) lines.push("    " + ref.file + (ref.line ? ":" + ref.line : ""));
+    for (const ref of item.sources) lines.push("    " + referenceLabel(ref, true));
     lines.push("");
   }
   download(lines.join("\n"), "txt", "text/plain;charset=utf-8");
@@ -477,7 +482,7 @@ window.addEventListener("beforeprint", () => {
     const article = element("article");
     article.append(element("h3", "", item.title + " · " + item.target), element("p", "", item.action));
     if (item.hint) article.append(element("p", "", item.hint));
-    for (const ref of item.sources) article.append(element("p", "", ref.file + (ref.line ? ":" + ref.line : "")));
+    for (const ref of item.sources) article.append(element("p", "", referenceLabel(ref, true)));
     return article;
   });
   byId("print-view").replaceChildren(...articles);

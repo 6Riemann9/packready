@@ -85,6 +85,17 @@ REASONS = {
         "Review this source separately, especially embedded paths and links.",
         "review",
     ),
+    "office": Reason(
+        "Cannot inspect Office links",
+        "The document is encrypted, incomplete, unsupported or over the metadata limits.",
+        "Open a local copy in the original app and review any linked files and media.",
+        "review",
+    ),
+    "media": Reason(
+        "Missing embedded media",
+        "The document refers to an embedded part that is missing from the package.",
+        "Restore a complete copy of the document, or reinsert the missing media in its original app.",
+    ),
     "opaque": Reason(
         "Check in original app",
         "This project format may store external references that PackReady cannot inspect.",

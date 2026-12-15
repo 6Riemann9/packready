@@ -60,7 +60,8 @@ def _print_report(report):
             print(f"  {_terminal(issue['hint'])}")
         for source in issue["sources"][:5]:
             line = f":{source['line']}" if source["line"] else ""
-            print(f"  {_terminal(source['file'])}{line}")
+            part = f" · {_terminal(source['part'])}" if source.get("part") else ""
+            print(f"  {_terminal(source['file'])}{part}{line}")
         if issue["occurrences"] > 5:
             print(f"  {issue['occurrences']} references in total")
         print(f"  {issue['action']}")

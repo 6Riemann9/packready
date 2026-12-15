@@ -15,7 +15,8 @@ from pathlib import Path
 from threading import Event
 
 from . import __version__, storage
-from .readers import READERS, reader_for
+from .office import MAX_PACKAGE, OFFICE_FORMATS, OfficeError, read_office
+from .readers import READERS, Reference, reader_for
 from .reasons import REASONS
 from .resolve import Index
 
@@ -97,6 +98,7 @@ class _Scan:
         self.visited = 0
         self.references = 0
         self.resolved = 0
+        self.pending: list[tuple[str, str, int | None, str]] = []
         self.navigation = 0
         self.inspected = 0
         self.partial = False
@@ -109,7 +111,7 @@ class _Scan:
             self.progress(phase, len(self.files), self.inspected)
             self.last_update = time.monotonic()
 
-    def issue(self, kind, target, *, source=None, line=None, hint="", size=None):
+    def issue(self, kind, target, *, source=None, line=None, part="", hint="", size=None):
         key = kind, target
         if key not in self.findings:
             self.findings[key] = {
@@ -125,6 +127,8 @@ class _Scan:
         if source is not None:
             item["occurrences"] += 1
             location = {"file": source, "line": line}
+            if part:
+                location["part"] = part
             if len(item["sources"]) < MAX_LOCATIONS and location not in item["sources"]:
                 item["sources"].append(location)
 
@@ -182,47 +186,102 @@ class _Scan:
         self.directories.discard(relative)
         self.issue(kind, relative, hint="The folder contents were not enumerated.")
 
-    def _read(self, record: dict, parse_source: bool) -> bytes:
+    def _read(self, record: dict, parse_source: bool, office: bool) -> bytes | list[Reference] | None:
         digest = hashlib.sha256() if self.hashes else None
         contents = bytearray()
+        refs = None
         with storage.open_local(self.root / record["path"]) as stream:
             before = os.fstat(stream.fileno())
             if before.st_size != record["size"]:
                 raise _Changed
-            while chunk := stream.read(1024 * 1024):
-                self._tick()
-                if digest:
-                    digest.update(chunk)
-                if parse_source:
-                    if len(contents) + len(chunk) > MAX_SOURCE:
-                        raise _Changed
-                    contents.extend(chunk)
+            if digest or parse_source:
+                while chunk := stream.read(1024 * 1024):
+                    self._tick()
+                    if digest:
+                        digest.update(chunk)
+                    if parse_source:
+                        if len(contents) + len(chunk) > MAX_SOURCE:
+                            raise _Changed
+                        contents.extend(chunk)
+            if office:
+                stream.seek(0)
+                try:
+                    refs = read_office(stream, self._tick)
+                except OfficeError:
+                    self.issue("office", record["path"])
             after = os.fstat(stream.fileno())
         if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
             raise _Changed
         if digest:
             record["sha256"] = digest.hexdigest()
-        return bytes(contents)
+        return refs if office else bytes(contents)
+
+    def _record_references(self, path, index, refs):
+        count = 0
+        for ref in refs:
+            self._tick()
+            if self.references + self.navigation >= MAX_REFERENCES:
+                raise _Limit
+            result = index.resolve(path, ref)
+            if not result:
+                continue
+            if result.kind == "navigation":
+                self.navigation += 1
+                continue
+            self.references += 1
+            count += 1
+            target, kind = result.target, result.kind
+            if kind == "resolved":
+                # Reading or hashing a later file can still change its availability.
+                self.pending.append((target, path, ref.line, ref.part))
+                continue
+            if kind == "excluded":
+                if target in self.partial_folders:
+                    kind = self.partial_folders[target]
+                elif target in self.files:
+                    kind = self.files[target]["availability"]
+            self.issue(kind, target, source=path, line=ref.line, part=ref.part, hint=result.hint)
+        return count
+
+    def _finish_references(self):
+        for target, source, line, part in self.pending:
+            item = self.files.get(target)
+            if not item or item["availability"] == "local":
+                self.resolved += 1
+            else:
+                kind = "unstable" if ("unstable", target) in self.findings else item["availability"]
+                self.issue(kind, target, source=source, line=line, part=part)
+        self.pending.clear()
 
     def _inspect(self, path: str, index: Index):
         record = self.files[path]
         if record["availability"] != "local":
             return
         reader = reader_for(path)
-        if Path(path).suffix.lower() in OPAQUE_PROJECTS:
+        suffix = Path(path).suffix.lower()
+        office = OFFICE_FORMATS.get(suffix)
+        if suffix in OPAQUE_PROJECTS:
             self.issue("opaque", path)
+        if office and record["size"] > MAX_PACKAGE:
+            self.issue("office", path, hint="The Office document is larger than 512 MiB.")
+            office = None
         if reader and record["size"] > MAX_SOURCE:
             self.issue("large", path)
             reader = None
-        if not reader and not self.hashes:
+        if not reader and not office and not self.hashes:
             return
         try:
-            raw = self._read(record, bool(reader))
+            raw = self._read(record, bool(reader), bool(office))
         except (OSError, _Changed):
             record["availability"] = "unknown"
             self.issue("unstable", path)
             return
-        if not reader:
+        if office and isinstance(raw, list):
+            count = self._record_references(path, index, raw)
+            self.formats[office] += 1
+            record.update(reader=office, references=count)
+            return
+        if not reader or not isinstance(raw, bytes):
             return
         name, parse = reader
         try:
@@ -235,31 +294,7 @@ class _Scan:
             ):
                 self.issue("large", path, hint="A single line exceeds 128 KiB.")
                 return
-            count = 0
-            for ref in parse(text):
-                self._tick()
-                if self.references + self.navigation >= MAX_REFERENCES:
-                    raise _Limit
-                result = index.resolve(path, ref)
-                if not result:
-                    continue
-                if result.kind == "navigation":
-                    self.navigation += 1
-                    continue
-                self.references += 1
-                count += 1
-                target, kind = result.target, result.kind
-                if kind == "resolved":
-                    item = self.files.get(target)
-                    if not item or item["availability"] == "local":
-                        self.resolved += 1
-                        continue
-                    kind = item["availability"]
-                    if ("unstable", target) in self.findings:
-                        kind = "unstable"
-                elif kind == "excluded" and target in self.partial_folders:
-                    kind = self.partial_folders[target]
-                self.issue(kind, target, source=path, line=ref.line, hint=result.hint)
+            count = self._record_references(path, index, parse(text))
             self.formats[name] += 1
             record.update(reader=name, references=count)
         except (ValueError, TypeError, AssertionError, RecursionError):
@@ -268,7 +303,10 @@ class _Scan:
     def run(self):
         try:
             self._walk()
-            index = Index(set(self.files), self.directories, self.skipped | self.partial_folders.keys())
+            links = {p for p, item in self.files.items() if item["availability"] == "link"}
+            index = Index(
+                set(self.files), self.directories, self.skipped | self.partial_folders.keys() | links
+            )
             self._tick(force=True)
             for path in sorted(self.files):
                 self._tick()
@@ -278,6 +316,7 @@ class _Scan:
             self.partial = True
             self.issue("limit", ".")
         self._tick(force=True)
+        self._finish_references()
         return self._report()
 
     def _report(self):
@@ -323,7 +362,9 @@ class _Scan:
                 "hashed": self.hashes,
                 "limit_reached": self.partial,
                 "formats": dict(sorted(self.formats.items())),
-                "supported": sorted({item[0] for item in READERS.values()}),
+                "supported": sorted(
+                    {item[0] for item in READERS.values()} | set(OFFICE_FORMATS.values())
+                ),
                 "default_exclusions": sorted(DEFAULT_SKIPS),
                 "exclude": list(self.exclude),
             },

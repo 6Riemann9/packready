@@ -17,6 +17,7 @@ class Reference:
     target: str
     line: int | None = None
     kind: str = "asset"
+    part: str = ""
 
 
 Reader = Callable[[str], Iterator[Reference]]

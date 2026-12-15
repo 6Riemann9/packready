@@ -39,6 +39,7 @@ def cliplist(text: str) -> Iterator[Reference]:
 | Area | Files |
 | --- | --- |
 | Local file availability | [storage.py](packready/storage.py), [scanner.py](packready/scanner.py) |
+| Word, Excel and PowerPoint packages | [office.py](packready/office.py), [test_office.py](tests/test_office.py) |
 | Name resolution and fixes | [resolve.py](packready/resolve.py), [reasons.py](packready/reasons.py) |
 | Travel copies | [bundle.py](packready/bundle.py), [manifest.py](packready/manifest.py) |
 | Dashboard and offline export | [web/](packready/web), [ui.py](packready/ui.py), [report.py](packready/report.py) |

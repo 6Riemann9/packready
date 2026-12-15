@@ -125,6 +125,8 @@ class Index:
             return Result("base", source)
         if ref.kind == "missing_attachment":
             return Result("attachment", value)
+        if ref.kind == "missing_media":
+            return Result("media", f"{source} → {posixpath.basename(value)}")
         lower = value.lower()
         if lower.startswith(("data:", "mailto:", "tel:", "javascript:", "about:", "blob:")):
             return None

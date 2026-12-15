@@ -185,6 +185,34 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(report["summary"]["local_files"], 0)
         self.assertEqual(report["findings"][0]["kind"], "unstable")
 
+    def test_resolved_count_uses_final_availability_even_if_a_later_file_disappears(self):
+        self.put("a.md", "![map](z.png)")
+        self.put("z.png", b"local")
+        real_open = storage.open_local
+
+        def fail_last(path):
+            if path.name == "z.png":
+                raise PermissionError
+            return real_open(path)
+
+        with patch.object(storage, "open_local", fail_last):
+            report = scan(self.root, hashes=True)
+        self.assertEqual(report["summary"]["resolved"], 0)
+        self.assertEqual(report["findings"][0]["sources"], [{"file": "a.md", "line": 1}])
+        self.assertEqual(report["findings"][0]["kind"], "unstable")
+
+    def test_path_below_link_is_unverified_without_following_it(self):
+        self.put("a.md", "![map](linked/map.png)")
+        original = storage.children
+
+        def include_link(folder):
+            yield from original(folder)
+            yield storage.Entry("linked", False, None, "link")
+
+        with patch.object(storage, "children", include_link):
+            report = scan(self.root)
+        self.assertEqual([(r["kind"], r["occurrences"]) for r in report["findings"]], [("link", 1)])
+
     def test_placeholder_and_virtual_directory_never_opened(self):
         self.put("notes.md", "![Cover](image.png) [clip](media/song.mp3)")
         real = storage.children
