@@ -115,6 +115,16 @@ body {background:url('sky.jpg')}
             ],
         )
 
+    def test_pls_numbered_entries(self):
+        text = ("[playlist]\n  fIlE1 = audio/Lake day.ogg  \nTitle1=Lake day\n"
+                "File2=audio/missing.ogg\nFile3=https://example.org/radio?a=b\n"
+                "Length1=42\n;File4=skip\n#File5=skip\nFile=skip\nFile6=  \n")
+        self.assertEqual(list(readers.pls(text)), [
+            Reference("audio/Lake day.ogg", 2, "path"),
+            Reference("audio/missing.ogg", 4, "path"),
+            Reference("https://example.org/radio?a=b", 5, "path"),
+        ])
+
     def test_playlist_and_hls_media(self):
         text = '#EXTM3U\n#EXT-X-MAP:URI="seg0.mp4"\nC:\\Videos\\Episode 1.mp4\n'
         self.assertEqual(

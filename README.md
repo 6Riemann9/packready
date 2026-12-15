@@ -33,7 +33,7 @@ The dashboard runs on `127.0.0.1` with a new port each time. It keeps scan resul
 | Word, Excel and PowerPoint | Externally linked media and workbooks, local hyperlinks and missing embedded media in supported Open XML packages |
 | Jupyter | Markdown cell images, links and missing cell attachments |
 | Godot and glTF | Quoted `res://` paths in text scenes and resources, external buffers and textures in `.gltf` |
-| Playlists and video | M3U/M3U8 entries, HLS URI attributes and selected Kdenlive/MLT resource and proxy paths |
+| Playlists and video | Numbered PLS file entries, M3U/M3U8 entries, HLS URI attributes and selected Kdenlive/MLT resource and proxy paths |
 | Every folder | File inventory, skipped links, Windows offline and recall flags, optional SHA-256 hashes |
 
 A **blocker** means something the project needs may be missing from the copy. A **review** points to uncertainty, such as capitalization, ambiguous filenames or an unreadable source. If a missing file has a namesake elsewhere, PackReady suggests where to look. It never rewrites your project.
