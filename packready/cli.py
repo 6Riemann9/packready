@@ -141,7 +141,10 @@ def _parser():
     compare.add_argument("folder", type=Path)
     compare.add_argument("manifest", type=Path, help="Reference JSON report")
     compare.add_argument("--json", action="store_true", help="Write machine-readable differences")
-    for command in (check, compare):
+    bundle = modes.add_parser("bundle", help="Make a verified travel ZIP outside the source folder")
+    bundle.add_argument("folder", type=Path)
+    bundle.add_argument("destination", type=Path, help="New local .zip destination")
+    for command in (check, compare, bundle):
         command.add_argument(
             "--exclude",
             action="append",
@@ -164,6 +167,16 @@ def main(argv=None):
             return _scan(options)
         if options.mode == "verify":
             return _verify(options)
+        if options.mode == "bundle":
+            from .bundle import create_bundle
+
+            report = create_bundle(options.folder, options.destination, exclude=options.exclude)
+            bundle = report["bundle"]
+            print(f"Verified {bundle['verified']} files in {_terminal(bundle['name'])}.")
+            print(
+                f"Manual checks: {report['summary']['review']}. Excluded entries: {report['summary']['excluded']}."
+            )
+            return 0
         if options.sample and options.folder is not None:
             raise ValueError("Choose either a folder or --sample.")
         from .ui import serve

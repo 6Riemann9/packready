@@ -1,0 +1,204 @@
+"""Optional end-to-end check. Run python -m tools.browser_smoke after installing Playwright."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import tempfile
+import threading
+import zipfile
+from contextlib import contextmanager
+from pathlib import Path
+from queue import Empty
+from urllib.parse import urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+from packready.bundle import MANIFEST_NAME
+from packready.ui import Dashboard, Session
+
+
+@contextmanager
+def running_app():
+    session = Session()
+    with Dashboard(session) as server:
+        thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
+        thread.start()
+        try:
+            yield server, session
+        finally:
+            session.cancel.set()
+            server.shutdown()
+            thread.join(timeout=3)
+            if session.worker:
+                session.worker.join(timeout=3)
+
+
+def choose(session, action, selected):
+    """Replace only the native file dialog. All files and scan results are real."""
+    try:
+        requested = session.choices.get(timeout=5)
+    except Empty as exc:
+        raise AssertionError(f"Expected {action} picker") from exc
+    assert requested == action
+    session.choose(requested, lambda _: selected)
+
+
+def check_width(page):
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), (
+        "Horizontal overflow"
+    )
+
+
+def save_screen(page, destination, name):
+    if destination:
+        destination.mkdir(parents=True, exist_ok=True)
+        page.evaluate("document.fonts.ready")
+        page.screenshot(path=destination / f"{name}.png", full_page=True, animations="disabled")
+
+
+def run(browser, folder, screenshots):
+    project = folder / "Travel rehearsal"
+    project.mkdir()
+    (project / "index.md").write_text(
+        "# Day 1\n\n![view](missing.png)\n[notes](notes.md)\n",
+        encoding="utf-8",
+    )
+    (project / "notes.md").write_text("Bring a map.", encoding="utf-8")
+    for i in range(45):
+        (project / f"note-{i:02}.txt").write_text("Synthetic data", encoding="utf-8")
+
+    with running_app() as (server, session):
+        ctx = browser.new_context(viewport={"width": 1420, "height": 962}, color_scheme="light")
+        page = ctx.new_page()
+        page.set_default_timeout(6500)
+        errors = []
+        requests = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("request", lambda request: requests.append(request.url))
+        page.goto(server.url + "/#" + server.key)
+        expect(page.get_by_role("heading", name="Ready to go offline?")).to_be_visible()
+        check_width(page)
+        save_screen(page, screenshots, "welcome")
+        page.get_by_role("button", name="Try a sample").click()
+        expect(page.get_by_role("heading", name="4 blockers to fix")).to_be_visible()
+        expect(page.locator("#inspector")).to_contain_text("Hut notes.md")
+        save_screen(page, screenshots, "report")
+        page.get_by_role("button", name="Switch to dark mode").click()
+        expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+        save_screen(page, screenshots, "report-dark")
+        page.locator("#search").fill("camp list")
+        expect(page.locator(".row")).to_have_count(1)
+        page.locator("#search").fill("")
+        page.locator("#filter").select_option("missing")
+        expect(page.locator(".row")).to_have_count(2)
+        page.get_by_role("button", name="Scan details").click()
+        expect(page.locator("#scan-details")).to_contain_text("Markdown & Obsidian")
+        page.locator('[data-tab="fixes"]').click()
+        page.locator("#export").click()
+        page.locator("#bundle").click()
+        expect(page.get_by_role("dialog")).to_contain_text("no blockers")
+        page.keyboard.press("Escape")
+        for width in (320, 390, 768, 801, 1024):
+            page.set_viewport_size({"width": width, "height": 844})
+            check_width(page)
+        page.set_viewport_size({"width": 390, "height": 844})
+        save_screen(page, screenshots, "mobile")
+        page.get_by_role("button", name="camp list.md", exact=False).click()
+        expect(page.get_by_role("dialog")).to_contain_text("On disk: notes/Camp list.md")
+        page.get_by_role("button", name="Close dialog").click()
+        page.set_viewport_size({"width": 1300, "height": 900})
+        page.get_by_role("button", name="Open folder").click()
+        choose(session, "choose", project)
+        expect(page.locator("#verdict")).to_have_text("1 blocker to fix")
+        page.locator('[data-tab="files"]').click()
+        expect(page.locator(".row")).to_have_count(40)
+        page.locator("#next").click()
+        expect(page.locator(".row")).to_have_count(7)
+        page.locator("#prev").click()
+        expect(page.locator(".row")).to_have_count(40)
+        (project / "missing.png").write_bytes(b"restored fixture")
+        page.get_by_role("button", name="Rescan").click()
+        expect(page.locator("#verdict")).to_have_text("No blockers found")
+        expect(page.locator("#changes")).to_contain_text("1 finding")
+        page.locator("#export").click()
+        page.locator("#bundle").click()
+        page.get_by_role("button", name="Choose destination").click()
+        archive = folder / "trip.zip"
+        choose(session, "bundle", archive)
+        expect(page.locator("#changes")).to_contain_text("48 files verified")
+        copy = folder / "Copy"
+        with zipfile.ZipFile(archive) as stored:
+            assert MANIFEST_NAME in stored.namelist()
+            stored.extractall(copy)
+        page.locator("#compare").click()
+        page.get_by_role("button", name="Choose the copy").click()
+        choose(session, "compare", copy)
+        expect(page.locator("#comparison")).to_contain_text("Copy matches")
+        (copy / "missing.png").write_bytes(b"modified fixture")
+        page.locator("#compare").click()
+        page.get_by_role("button", name="Choose the copy").click()
+        choose(session, "compare", copy)
+        expect(page.locator("#comparison")).to_contain_text("1 changed")
+        page.locator("#comparison summary").click()
+        expect(page.locator("#comparison")).to_contain_text("missing.png")
+
+        for name, suffix in (
+            ("save-text", "txt"),
+            ("save-json", "json"),
+            ("save-html", "html"),
+            ("hash", "hashed.json"),
+        ):
+            page.locator("#export").click()
+            with page.expect_download(timeout=8000) as result:
+                page.locator("#" + name).click()
+                if name == "hash":
+                    page.get_by_role("button", name="Hash and export").click()
+            destination = folder / ("export." + suffix)
+            result.value.save_as(destination)
+            assert destination.stat().st_size > 0
+        hashed = json.loads((folder / "export.hashed.json").read_bytes())
+        assert len(hashed["files"]) == 48 and all("sha256" in f for f in hashed["files"])
+        exported = folder / "export.html"
+        assert server.key.encode() not in exported.read_bytes()
+
+        page.reload()
+        expect(page.locator("#project")).to_have_text(project.name)
+        page.get_by_role("button", name="Quit PackReady").click()
+        page.get_by_role("dialog").get_by_role("button", name="Quit PackReady").click()
+        expect(page.get_by_role("heading", name="PackReady has stopped")).to_be_visible()
+        assert session.exit.is_set()
+        assert all(urlsplit(url).netloc == server.host for url in requests if url.startswith("http"))
+        requests.clear()
+        ctx.set_offline(True)
+        page.goto(exported.as_uri())
+        expect(page.locator("#project")).to_have_text(project.name)
+        expect(page.locator("#rescan")).to_be_hidden()
+        expect(page.locator("#comparison")).to_contain_text("1 changed")
+        page.locator('[data-tab="files"]').click()
+        page.locator("#search").fill("missing.png")
+        expect(page.locator(".row")).to_have_count(1)
+        expect(page.locator("#inspector")).to_contain_text("SHA-256")
+        assert not [url for url in requests if url.startswith("http")], "HTTP request from saved report"
+        assert not errors, errors
+        ctx.close()
+        print(
+            "PASS: dashboard, responsive controls, export, rescan, archive, compare and offline report"
+        )
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--channel", help="Installed Chromium channel such as msedge")
+    parser.add_argument("--screenshots", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel=args.channel)
+        try:
+            run(browser, Path(tmp), args.screenshots)
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    main()

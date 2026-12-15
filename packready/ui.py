@@ -12,18 +12,24 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from queue import Empty, Queue
 
+from .bundle import create_bundle
 from .manifest import verify
 from .report import render
 from .scanner import SAMPLE_ROOT, Cancelled, sample, scan
 
 IDLE_TIMEOUT = 30 * 60
-ACTIONS = {"choose", "rescan", "sample", "hash", "compare"}
+DIALOGS = {
+    "choose": "Choose a project",
+    "compare": "Choose a copy to compare",
+    "bundle": "Save travel ZIP",
+}
+ACTIONS = {"rescan", "sample", "hash", *DIALOGS}
 
 
-def pick_folder(title: str) -> Path | None:
+def pick_location(action: str) -> Path | None:
     try:
         import tkinter as tk
-        from tkinter.filedialog import askdirectory
+        from tkinter.filedialog import askdirectory, asksaveasfilename
     except ImportError as exc:
         raise ValueError(
             "Install Tk or start PackReady with a folder path from the command line."
@@ -33,7 +39,16 @@ def pick_folder(title: str) -> Path | None:
         window.withdraw()
         try:
             window.attributes("-topmost", True)
-            path = askdirectory(parent=window, title=title, mustexist=True)
+            if action == "bundle":
+                path = asksaveasfilename(
+                    parent=window,
+                    title=DIALOGS[action],
+                    defaultextension=".zip",
+                    filetypes=[("ZIP archive", "*.zip")],
+                    initialfile="Travel copy.zip",
+                )
+            else:
+                path = askdirectory(parent=window, title=DIALOGS[action], mustexist=True)
         finally:
             window.destroy()
     except tk.TclError as exc:
@@ -74,22 +89,22 @@ class Session:
         with self.lock:
             if self.busy:
                 raise ValueError("A scan is already in progress.")
-            if action in {"compare", "hash", "rescan"} and not self.root:
+            if action in {"compare", "hash", "rescan", "bundle"} and not self.root:
                 raise ValueError("Choose a project first.")
             self.busy = True
             self.error = ""
-            self.phase = "Choose a folder" if action in {"choose", "compare"} else "Listing files"
+            self.phase = DIALOGS.get(action, "Listing files")
             self.counts = (0, 0)
             self.cancel.clear()
-        if action in {"choose", "compare"}:
+        if action in DIALOGS:
             self.choices.put(action)
         else:
             self._start(action, path)
 
-    def choose(self, action: str, picker=pick_folder):
+    def choose(self, action: str, picker=pick_location):
         """Native dialogs must run on the process main thread, including on macOS."""
         try:
-            selection = picker("Choose a copy to compare" if action == "compare" else "Choose a project")
+            selection = picker(action)
         except ValueError as exc:
             self._finish(error=str(exc))
             return
@@ -115,6 +130,16 @@ class Session:
                 root = path
             if root is None:
                 raise ValueError("Choose a project first.")
+            if action == "bundle":
+                report = create_bundle(
+                    root,
+                    path,
+                    previous=self.report,
+                    progress=self._progress,
+                    cancel=self.cancel,
+                )
+                self._finish(root=root, report=report)
+                return
             if action == "compare" and path is not None and root.samefile(path):
                 raise ValueError("Choose a different folder containing the copy.")
             hashed = action in {"hash", "compare"}
@@ -148,7 +173,7 @@ class Session:
 
     def _finish(self, *, root=None, report=None, error=""):
         with self.lock:
-            if report is not None and not self.cancel.is_set():
+            if report is not None and ("bundle" in report or not self.cancel.is_set()):
                 self.root, self.report = root, report
                 self.revision += 1
             self.busy = False

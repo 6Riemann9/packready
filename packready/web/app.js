@@ -181,6 +181,12 @@ function showComparison() {
 
 function showChanges(old) {
   byId("changes").hidden = true;
+  if (report.bundle) {
+    byId("changes").hidden = false;
+    byId("changes").textContent = "Saved " + report.bundle.name + " (" + size(report.bundle.size) + "). " +
+      plural(report.bundle.verified, "file") + " verified by SHA-256.";
+    return;
+  }
   if (!old || requested !== "rescan") return;
   const keys = data => new Set(data.findings.map(f => JSON.stringify([f.kind, f.target])));
   const before = keys(old), after = keys(report);
@@ -506,9 +512,9 @@ async function update(actionName = "state") {
     const state = await api(actionName);
     if (state.busy) {
       byId("phase").textContent = state.phase;
-      const choosing = state.phase === "Choose a folder";
+      const choosing = state.phase.startsWith("Choose ") || state.phase === "Save travel ZIP";
       byId("progress-text").textContent = choosing
-        ? "Use the folder picker on your computer."
+        ? "Use the dialog on your computer."
         : plural(state.files, "file") + " listed · " + num(state.inspected) + " checked";
       byId("cancel").hidden = choosing;
       if (!byId("progress").open) byId("progress").showModal();
@@ -546,6 +552,20 @@ byId("save-html").onclick = async () => {
 byId("choose").onclick = byId("change").onclick = () => begin("choose");
 byId("demo").onclick = () => begin("sample");
 byId("rescan").onclick = () => begin("rescan");
+byId("bundle").onclick = () => {
+  const s = report.summary;
+  if (s.blockers || !s.files || s.files !== s.local_files || s.unlisted_folders || report.coverage.limit_reached) {
+    modal("Before creating a travel ZIP",
+      element("p", "", "The project needs a complete inventory of local files with no blockers. Resolve missing or unavailable items, check skipped folders, and rescan."),
+      element("p", "", "You can still export the fix list or interactive report."));
+    return;
+  }
+  confirmAction("Create a travel ZIP",
+    "Include " + plural(s.files, "file") + " (" + size(s.local_bytes) + ") and a verification manifest. " +
+    num(s.excluded) + " entries are excluded. " + num(s.review) + " items need manual review. " +
+    "Choose a new file outside the project. Anyone with the ZIP can read its contents.",
+    "Choose destination", () => begin("bundle"));
+};
 byId("compare").onclick = () => confirmAction("Compare a copied folder",
   "Select a second folder. PackReady will read every included local file in both folders and compare paths and SHA-256 hashes. This can take time for large projects.",
   "Choose the copy", () => begin("compare"));

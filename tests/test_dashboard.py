@@ -132,7 +132,7 @@ class DashboardTests(unittest.TestCase):
 
     def test_failed_picker_allows_retry(self):
         self.request("/api/choose")
-        with patch("packready.ui.pick_folder", side_effect=ValueError("No display")) as unavailable:
+        with patch("packready.ui.pick_location", side_effect=ValueError("No display")) as unavailable:
             self.session.choose(self.session.choices.get_nowait(), unavailable)
         self.assertIn("No display", self.session.error)
         self.assertFalse(self.session.busy)
