@@ -522,6 +522,19 @@ byId("save-text").onclick = () => {
     for (const ref of item.sources) lines.push("    " + referenceLabel(ref, true));
     lines.push("");
   }
+  const comparison = report.comparison;
+  if (comparison) {
+    lines.push("Copy comparison",
+      num(comparison.matched) + " of " + plural(comparison.expected, "file") + " matched by SHA-256.");
+    if (comparison.partial) lines.push("Warning: the destination scan was incomplete.");
+    if (comparison.match && !comparison.partial) lines.push("Copy matches the original.");
+    for (const key of ["changed", "missing", "extra", "unverified"]) {
+      if (!comparison[key].length) continue;
+      lines.push("", key[0].toUpperCase() + key.slice(1) + " (" + num(comparison[key].length) + ")");
+      for (const name of comparison[key]) lines.push("  " + name);
+    }
+    lines.push("");
+  }
   download(lines.join("\n"), "txt", "text/plain;charset=utf-8");
 };
 byId("print").onclick = () => window.print();

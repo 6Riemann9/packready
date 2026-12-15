@@ -67,6 +67,13 @@ def save_screen(page, destination, name):
         page.screenshot(path=destination / f"{name}.png", full_page=True, animations="disabled")
 
 
+def download_checklist(page):
+    page.locator("#export").click()
+    with page.expect_download(timeout=8000) as result:
+        page.locator("#save-text").click()
+    return result.value.path().read_text(encoding="utf-8")
+
+
 def check_print(page, coverage, findings):
     page.emulate_media(media="print")
     page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
@@ -256,17 +263,32 @@ def run(browser, folder, screenshots):
         with zipfile.ZipFile(archive) as stored:
             assert MANIFEST_NAME in stored.namelist()
             stored.extractall(copy)
+        assert "Copy comparison" not in download_checklist(page)
         page.locator("#compare").click()
         page.get_by_role("button", name="Choose the copy").click()
         choose(session, "compare", copy)
         expect(page.locator("#comparison")).to_contain_text("Copy matches")
+        checklist = download_checklist(page)
+        assert "48 of 48 files matched by SHA-256." in checklist
+        assert "Copy matches the original." in checklist
+        assert str(copy) not in checklist and str(project) not in checklist
         (copy / "missing.png").write_bytes(b"modified fixture")
+        (copy / "notes.md").unlink()
+        (copy / "new.txt").write_text("Extra synthetic file.", encoding="utf-8")
         page.locator("#compare").click()
         page.get_by_role("button", name="Choose the copy").click()
         choose(session, "compare", copy)
         expect(page.locator("#comparison")).to_contain_text("1 changed")
-        page.locator("#comparison summary").click()
+        page.locator("#comparison summary").filter(has_text="1 changed").click()
         expect(page.locator("#comparison")).to_contain_text("missing.png")
+        checklist = download_checklist(page)
+        assert "46 of 48 files matched by SHA-256." in checklist
+        assert "\nChanged (1)\n  missing.png\n" in checklist
+        assert "\nMissing (1)\n  notes.md\n" in checklist
+        assert "\nExtra (1)\n  new.txt\n" in checklist
+        assert "Copy matches the original." not in checklist
+        assert str(copy) not in checklist and str(project) not in checklist
+
 
         page.locator('[data-tab="files"]').click()
         sort.select_option("size")
