@@ -32,6 +32,7 @@ The dashboard runs on `127.0.0.1` with a new port each time. It keeps scan resul
 | Static sites | HTML and SVG assets, stylesheets, responsive images, CSS imports and URLs |
 | Word, Excel and PowerPoint | Externally linked media and workbooks, local hyperlinks and missing embedded media in supported Open XML packages |
 | Jupyter | Markdown cell images, links and missing cell attachments |
+| Web app manifests | Icon and screenshot sources in .webmanifest files. Shortcut icons and manifests using a generic .json extension need manual checks. |
 | Godot and glTF | Quoted `res://` paths in text scenes and resources, external buffers and textures in `.gltf` |
 | Playlists and video | M3U/M3U8 entries, HLS URI attributes and selected Kdenlive/MLT resource and proxy paths |
 | Every folder | File inventory, skipped links, Windows offline and recall flags, optional SHA-256 hashes |

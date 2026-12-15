@@ -35,6 +35,23 @@ class ProjectTests(unittest.TestCase):
         self.assertTrue(all("sha256" in f for f in report["files"]))
         self.assertNotIn(str(scanner.SAMPLE_ROOT), json.dumps(report))
 
+    def test_webmanifest_resolves_artwork_relative_to_manifest(self):
+        self.put("app/site.webmanifest", json.dumps({
+            "icons": [{"src": "icons/small.png"}, {"src": "icons/large.png"}],
+            "screenshots": [{"src": "data:image/png;base64,AA=="}],
+        }))
+        self.put("app/icons/small.png")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["resolved"], 1)
+        finding, = report["findings"]
+        self.assertEqual(finding["kind"], "missing")
+        self.assertEqual(finding["target"], "app/icons/large.png")
+        self.assertEqual(finding["sources"][0]["file"], "app/site.webmanifest")
+
+    def test_invalid_webmanifest_requires_review(self):
+        self.put("site.webmanifest", '{"screenshots":[{"src":false}]}')
+        self.assertEqual(scan(self.root)["status"], "review")
+
     def test_read_only_hashing_and_unicode(self):
         source = self.put("notes/é.md", "[![Cover](../旅%20map.jpg)](../home.md#hello)")
         self.put("旅 map.jpg", b"fixture")

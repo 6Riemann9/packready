@@ -240,6 +240,17 @@ def _objects(data: dict, key: str) -> Iterator[dict]:
         yield item
 
 
+@reader("Web app manifest", ".webmanifest")
+def webmanifest(text: str) -> Iterator[Reference]:
+    data = _object(text)
+    for section in ("icons", "screenshots"):
+        for item in _objects(data, section):
+            src = item.get("src")
+            if not isinstance(src, str) or not src.strip():
+                raise ValueError(f"Invalid image source in {section}.")
+            yield Reference(src)
+
+
 @reader("glTF scene", ".gltf")
 def gltf(text: str) -> Iterator[Reference]:
     data = _object(text)
