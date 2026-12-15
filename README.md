@@ -28,6 +28,7 @@ The dashboard runs on `127.0.0.1` with a new port each time. It keeps scan resul
 
 | Project | References PackReady looks for |
 | --- | --- |
+| reStructuredText | Single-line image and figure directives in .rst files. Includes, substitutions and custom extensions need manual review. |
 | Markdown and Obsidian | Local links, images, reference definitions, wiki links, embeds and Canvas file nodes |
 | Static sites | HTML and SVG assets, stylesheets, responsive images, CSS imports and URLs |
 | Word, Excel and PowerPoint | Externally linked media and workbooks, local hyperlinks and missing embedded media in supported Open XML packages |
