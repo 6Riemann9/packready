@@ -92,9 +92,10 @@
             <button data-tab="details" aria-pressed="false">Scan details</button>
           </nav>
           <div class="tools" id="tools">
-            <label class="search"><i data-icon="search"></i>
-              <input type="search" id="search" placeholder="Find a file" aria-label="Search files and references" aria-keyshortcuts="/">
-            </label>
+            <div class="search"><i data-icon="search" aria-hidden="true"></i>
+              <input type="text" id="search" placeholder="Find a file" aria-label="Search files and references" aria-keyshortcuts="/">
+              <button type="button" class="icon-only quiet" id="clear-search" aria-label="Clear search" hidden><i data-icon="x" aria-hidden="true"></i></button>
+            </div>
             <select id="filter" aria-label="Filter results"></select>
             <select id="file-sort" aria-label="Sort files" hidden>
               <option value="name">Name</option>

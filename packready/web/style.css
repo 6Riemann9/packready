@@ -133,7 +133,8 @@ nav button[aria-pressed="true"] span { background: var(--tint); }
 .tools { gap: 9px; }
 .search, select { background: var(--surface); padding: 0 12px; height: 39px; border: 1px solid var(--line); border-radius: 9px; font-size: .915rem; }
 .search { gap: 8px; min-width: 0; color: var(--muted); }
-.search input { padding: 0; width: 185px; border: none; background: transparent; outline: none; color: var(--ink); }
+.search input { padding: 0; width: 185px; min-width: 0; border: none; background: transparent; outline: none; color: var(--ink); }
+#clear-search { flex: 0 0 auto; width: 28px; height: 28px; }
 .search:focus-within { outline: 2px solid var(--focus); }
 .search input::placeholder { color: var(--muted); }
 select { max-width: 214px; padding-right: 6px; }

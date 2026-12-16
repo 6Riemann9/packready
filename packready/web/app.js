@@ -386,7 +386,9 @@ function compareFileSize(a, b) {
 }
 
 function applyFilters(preferred) {
-  const query = byId("search").value.trim().toLowerCase();
+  const search = byId("search");
+  const query = search.value.trim().toLowerCase();
+  byId("clear-search").hidden = !search.value;
   const filter = byId("filter").value;
   const all = view === "fixes" ? report.findings : report.files;
   filtered = all.filter(item => {
@@ -466,6 +468,12 @@ function setView(name, preferred) {
 }
 
 byId("search").oninput = () => applyFilters();
+byId("clear-search").onclick = () => {
+  const search = byId("search");
+  search.value = "";
+  search.focus();
+  applyFilters();
+};
 byId("filter").onchange = () => applyFilters();
 byId("file-sort").onchange = () => applyFilters();
 byId("prev").onclick = () => { page--; renderResults(); byId("tabs").scrollIntoView(); };
