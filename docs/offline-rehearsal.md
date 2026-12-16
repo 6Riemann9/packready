@@ -10,7 +10,7 @@ $source = Join-Path $demo 'guide'
 $copy = Join-Path $demo 'copy'
 New-Item -ItemType Directory -Path $source
 Set-Content "$source/index.md" '[Notes](field%20notes.md)' -Encoding ascii
-python -m packready scan "$source"
+python -m packready scan "$source" --fail-on blockers
 ```
 
 Expect a blocked scan. Read `index.md:1` as the file and line to inspect. The missing target is `field notes.md` because `%20` represents a space. The first scan intentionally returns a nonzero exit code.
