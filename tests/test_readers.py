@@ -183,6 +183,46 @@ body {background:url('sky.jpg')}
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 list(readers.webmanifest(invalid))
 
+    def test_obj_reads_one_library_per_statement(self):
+        _, read = readers.reader_for("chair.OBJ")
+        text = """# mtllib ignored.mtl
+
+  mtllib materials/chair.mtl  # frame
+usemtl fabric
+mtllib "materials/seat cover.mtl"
+mtllib one.mtl two.mtl
+mtllib unquoted name.mtl
+mtllib "unfinished.mtl
+mtllib folder\\
+mtllib
+map_Kd ignored.png"""
+        self.assertEqual(list(read(text)), [
+            Reference("materials/chair.mtl", 3, "path"),
+            Reference("materials/seat cover.mtl", 5, "path"),
+        ])
+
+    def test_mtl_reads_plain_texture_maps_without_options(self):
+        _, read = readers.reader_for("chair.MTL")
+        text = """newmtl fabric
+  # map_Ks skipped.png
+map_Kd\t../textures/linen.png
+map_Ks "weave #2.png" # gloss
+map_Kd -s 1 1 1 scaled.png
+bump -bm 0.2 height.png
+map_Kd # missing argument
+map_Kd "one.png" "two.png"
+map_Ks unquoted name.png
+mtllib ignored.mtl
+map_d C:\\art\\mask.png
+map_Bump weave.png
+map_Kd -clamp"""
+        self.assertEqual(list(read(text)), [
+            Reference("../textures/linen.png", 3, "path"),
+            Reference("weave #2.png", 4, "path"),
+            Reference(r"C:\art\mask.png", 11, "path"),
+            Reference("weave.png", 12, "path"),
+        ])
+
     def test_gltf_collects_external_images_and_buffers(self):
         text = '{"asset":{"version":"2.0"},"buffers":[{"uri":"a.bin"}],"images":[{"uri":"b.png"}]}'
         self.assertEqual(list(readers.gltf(text)), [Reference("a.bin"), Reference("b.png")])

@@ -306,6 +306,33 @@ def webmanifest(text: str) -> Iterator[Reference]:
             yield Reference(src)
 
 
+# A second token could be another library or part of a filename. Only accept
+# one plain or double-quoted path, optionally followed by a comment.
+_WAVEFRONT_PATH = re.compile(r"""(?:"([^"]+)"|(?![-#])([^\s"']+))(?:\s+#.*)?""")
+
+
+def _wavefront_paths(text: str, statements: set[str]) -> Iterator[Reference]:
+    for number, line in enumerate(text.splitlines(), 1):
+        fields = line.strip().split(maxsplit=1)
+        if len(fields) != 2 or fields[0] not in statements:
+            continue
+        if match := _WAVEFRONT_PATH.fullmatch(fields[1]):
+            target = match[1] or match[2]
+            if target.strip() and not target.endswith("\\"):
+                yield Reference(target, number, "path")
+
+
+@reader("Wavefront OBJ", ".obj")
+def obj(text: str) -> Iterator[Reference]:
+    yield from _wavefront_paths(text, {"mtllib"})
+
+
+@reader("Wavefront MTL", ".mtl")
+def mtl(text: str) -> Iterator[Reference]:
+    maps = {"map_Ka", "map_Kd", "map_Ks", "map_Ns", "map_d", "map_bump", "map_Bump", "bump"}
+    yield from _wavefront_paths(text, maps)
+
+
 @reader("glTF scene", ".gltf")
 def gltf(text: str) -> Iterator[Reference]:
     data = _object(text)
