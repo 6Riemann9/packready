@@ -121,6 +121,21 @@ thumbs/sheet.jpg#xywh=160,0,160,90""")
         self.assertEqual(report["summary"]["files"], 3)
         self.assertEqual(report["files"][-1]["sha256"], hashlib.sha256(b"fixture").hexdigest())
 
+    def test_responsive_preload_reports_missing_image_until_added(self):
+        self.put("web/index.html", '''<!doctype html>
+<link rel="preload" as="image" href="base.png"
+      imagesrcset="base.png 1x, large.png 2x, data:image/png;base64,abcd 3x">''')
+        self.put("web/base.png", b"fixture")
+
+        finding, = scan(self.root)["findings"]
+        self.assertEqual((finding["kind"], finding["target"]), ("missing", "web/large.png"))
+        self.assertEqual(finding["sources"], [{"file": "web/index.html", "line": 2}])
+
+        self.put("web/large.png", b"fixture")
+        report = scan(self.root)
+        self.assertEqual(report["status"], "clear")
+        self.assertEqual(report["findings"], [])
+
     def test_missing_deduplicated_and_repaired(self):
         self.put("a.md", "![one](missing.png)\n![two](./missing.png)")
         self.put("web/page.html", '<img src="../missing.png">')

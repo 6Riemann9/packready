@@ -152,6 +152,22 @@ body {background:url('sky.jpg')}
             ],
         )
 
+    def test_html_reads_candidates_only_for_image_preloads(self):
+        text = '''<html>
+<link rel="alternate PRELOAD" as="ImAgE" href="fallback.png"
+      imagesrcset="small.png 1x, big.png 2x, https://example.org/huge.png 3x,
+                   data:image/png;base64,abcd 4x">
+<link rel="preload" as="script" imagesrcset="ignore-script.png 2x">
+<link rel="icon" as="image" imagesrcset="ignore-icon.png 2x">
+<link rel="preload" as imagesrcset="ignore-valueless.png 2x">'''
+        self.assertEqual(list(readers.web(text)), [
+            Reference("fallback.png", 2),
+            Reference("small.png", 2),
+            Reference("big.png", 2),
+            Reference("https://example.org/huge.png", 2),
+            Reference("data:image/png;base64,abcd", 2),
+        ])
+
     def test_data_urls_in_srcset_keep_their_commas(self):
         refs = list(readers.web('<img srcset="data:image/png;base64,abcd 1x, full.png 2x">'))
         self.assertEqual([r.target for r in refs], ["data:image/png;base64,abcd", "full.png"])

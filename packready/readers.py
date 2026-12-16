@@ -97,16 +97,19 @@ class WebReader(HTMLParser):
             self.references.append(Reference(values["href"], line, "base"))
         if tag in {"a", "area"} and values.get("href"):
             self.references.append(Reference(values["href"], line, "link"))
-        if tag == "link" and set((values.get("rel") or "").lower().split()) & {
-            "stylesheet",
-            "icon",
-            "preload",
-            "modulepreload",
-            "manifest",
-            "apple-touch-icon",
-        }:
-            if values.get("href"):
+        if tag == "link":
+            rel = set((values.get("rel") or "").lower().split())
+            if values.get("href") and rel & {
+                "stylesheet",
+                "icon",
+                "preload",
+                "modulepreload",
+                "manifest",
+                "apple-touch-icon",
+            }:
                 self.references.append(Reference(values["href"], line))
+            if "preload" in rel and (values.get("as") or "").lower() == "image":
+                self.references.extend(Reference(url, line) for url in _srcset(values.get("imagesrcset") or ""))
         if tag in {"image", "use"}:
             link = values.get("href") or values.get("xlink:href")
             if link:
