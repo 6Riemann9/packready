@@ -25,6 +25,20 @@ class ProjectTests(unittest.TestCase):
         path.write_bytes(contents.encode("utf-8") if isinstance(contents, str) else contents)
         return path
 
+    def test_org_links_resolve_relative_to_note(self):
+        self.put("notes/images/lake view.jpg")
+        self.put("notes/trip.org", """[[file:images/lake view.jpg]]
+#+begin_src text
+[[file:example.png]]
+#+end_src
+[[file:docs/guide.pdf][Guide]]""")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["references"], 2)
+        self.assertEqual(report["summary"]["resolved"], 1)
+        (finding,) = report["findings"]
+        self.assertEqual((finding["kind"], finding["target"]), ("missing", "notes/docs/guide.pdf"))
+        self.assertEqual(finding["sources"], [{"file": "notes/trip.org", "line": 5}])
+
     def test_webvtt_groups_missing_sprite_sheet_until_it_is_added(self):
         source = "video/previews.vtt"
         self.put(source, """WEBVTT

@@ -7,6 +7,19 @@ from packready.readers import Reference
 
 
 class ReferenceTests(unittest.TestCase):
+    def test_org_explicit_file_links(self):
+        _, read = readers.reader_for("trip.ORG")
+        text = """  # [[file:private.png]]
+[[*Section]] [[https://example.org][Web]]
+  #+BEGIN_SRC text
+[[file:sample.jpg]]
+  #+END_SRC
+[[file:lake view.jpg]] and [[file:guide.pdf][Guide]]"""
+        self.assertEqual(list(read(text)), [
+            Reference("lake view.jpg", 6, "path"),
+            Reference("guide.pdf", 6, "path"),
+        ])
+
     def test_webvtt_only_reads_single_image_payloads(self):
         _, read = readers.reader_for("preview.VTT")
         timing = "00:01.000 --> 00:02.000"
