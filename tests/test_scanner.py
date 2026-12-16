@@ -124,6 +124,33 @@ thumbs/sheet.jpg#xywh=160,0,160,90""")
         self.assertEqual(findings["missing"]["sources"], [{"file": "playlists/lake.xspf", "line": 5}])
         self.assertNotIn("?key=private", json.dumps(report))
 
+    def test_linked_thumbnail_needs_both_local_files(self):
+        self.put("index.md", "# Map\n[![map](missing.png)](guide.pdf)")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["references"], 2)
+        self.assertCountEqual([f["target"] for f in report["findings"]], ["missing.png", "guide.pdf"])
+        for finding in report["findings"]:
+            self.assertEqual(finding["sources"], [{"file": "index.md", "line": 2}])
+
+        self.put("missing.png", b"fixture")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["resolved"], 1)
+        finding, = report["findings"]
+        self.assertEqual((finding["kind"], finding["target"]), ("missing", "guide.pdf"))
+
+        self.put("guide.pdf", b"fixture")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["resolved"], 2)
+        self.assertEqual(report["status"], "clear")
+
+    def test_linked_thumbnail_skips_remote_navigation_only(self):
+        self.put("index.md", "[![map](https://example.org/map.png)](https://example.org/guide)")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["web_links_skipped"], 1)
+        self.assertEqual(report["summary"]["references"], 1)
+        finding, = report["findings"]
+        self.assertEqual((finding["kind"], finding["target"]), ("remote", "example.org/…/map.png"))
+
     def test_read_only_hashing_and_unicode(self):
         source = self.put("notes/é.md", "[![Cover](../旅%20map.jpg)](../home.md#hello)")
         self.put("旅 map.jpg", b"fixture")

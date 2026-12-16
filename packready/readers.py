@@ -200,16 +200,21 @@ def webvtt(text: str) -> Iterator[Reference]:
 
 _FENCE = re.compile(r"^ {0,3}([`]{3,}|~{3,})")
 _WIKI = re.compile(r"(?<!\\)!?\[\[([^\]\n]+)\]\]")
-_INLINE = re.compile(r"(?<![\\\[])(!?)\[(?:\\.|[^\[\]\\])*\]\(\s*")
+_INLINE = re.compile(r"(?<![\\\[])(\[!|!?)\[(?:\\.|[^\[\]\\])*\]\(\s*")
+_AFTER_THUMBNAIL = re.compile(
+    r"""(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^)\\])*\)))?"""  # Optional image title
+    r"\s*\)\]\(\s*"
+)
 _DEFINITION = re.compile(r"^ {0,3}\[([^\]]+)\]:\s*(?:<([^>]+)>|(\S+))")
 _REFERENCED = re.compile(r"(?<![\\\[])(!?)\[([^\]\[]+)\](?:\[([^\]]*)\])?(?![\[(])")
 _ESCAPED = re.compile(r"\\([()\[\]<>#* _!])")
 
 
-def _destination(text: str, start: int) -> str | None:
+def _destination(text: str, start: int) -> tuple[str, int] | None:
+    """Return the raw destination and the position just before any title or closing parenthesis."""
     if text.startswith("<", start):
         end = text.find(">", start + 1)
-        return text[start + 1 : end] if end >= 0 else None
+        return (text[start + 1 : end], end + 1) if end >= 0 else None
     depth, index = 0, start
     while index < len(text):
         char = text[index]
@@ -217,15 +222,28 @@ def _destination(text: str, start: int) -> str | None:
             index += 2
             continue
         if char == ")" and depth == 0:
-            return text[start:index]
+            return text[start:index], index
         if char.isspace() and depth == 0:
-            return text[start:index] if ")" in text[index:] else None
+            return (text[start:index], index) if ")" in text[index:] else None
         if char == "(":
             depth += 1
         elif char == ")":
             depth -= 1
         index += 1
     return None
+
+
+def _inline_targets(line: str) -> Iterator[tuple[str, str]]:
+    for match in _INLINE.finditer(line):
+        destination = _destination(line, match.end())
+        if destination is None:
+            continue
+        value, end = destination
+        yield value, "asset" if match[1] else "link"
+        # A single image can be the entire label of a link, as in [![map](map.png)](guide.pdf).
+        if match[1] == "[!" and (outer := _AFTER_THUMBNAIL.match(line, end)):
+            if target := _destination(line, outer.end()):
+                yield target[0], "link"
 
 
 def _without_code(text: str) -> Iterator[tuple[int, str]]:
@@ -268,11 +286,10 @@ def markdown(text: str) -> Iterator[Reference]:
             target = match[1].split("|", 1)[0].split("#", 1)[0].strip()
             if target:
                 yield Reference(target, number, "wiki")
-        for match in _INLINE.finditer(line):
-            value = _destination(line, match.end())
+        for value, kind in _inline_targets(line):
             if value:
                 value = html.unescape(_ESCAPED.sub(r"\1", value))
-                yield Reference(value, number, "asset" if match[1] else "link")
+                yield Reference(value, number, kind)
         for match in _REFERENCED.finditer(line):
             uses.append(((match[3] or match[2]).casefold(), number, "asset" if match[1] else "link"))
         if "<" in line:
