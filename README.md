@@ -32,6 +32,7 @@ The dashboard runs on `127.0.0.1` with a new port each time. It keeps scan resul
 | --- | --- |
 | reStructuredText | Single-line image and figure directives in .rst files. Includes, substitutions and custom extensions need manual review. |
 | Markdown and Obsidian | Local links, images, reference definitions, wiki links, embeds and Canvas file nodes |
+| WebVTT thumbnails | Single-line `.vtt` cues like `thumbs/sheet.jpg#xywh=0,0,160,90` (JPEG, PNG, WebP, GIF or AVIF). Check other image formats and multiline cues manually. |
 | Static sites | HTML and SVG assets, stylesheets, responsive images, CSS imports and URLs |
 | Word, Excel and PowerPoint | Externally linked media and workbooks, local hyperlinks and missing embedded media in supported Open XML packages |
 | Jupyter | Markdown cell images, links and missing cell attachments |
