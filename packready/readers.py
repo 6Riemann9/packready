@@ -138,6 +138,39 @@ def web(text: str) -> Iterator[Reference]:
     yield from parser.references
 
 
+_VTT_TIME = r"(?:[0-9]{2,}:)?[0-5][0-9]:[0-5][0-9]\.[0-9]{3}"
+_VTT_TIMING = re.compile(rf"{_VTT_TIME}[ \t]+-->[ \t]+{_VTT_TIME}(?:[ \t]+[a-z]+:\S+)*")
+_VTT_THUMBNAIL = re.compile(
+    r'([^\s?#<>"]+\.(?i:jpe?g|png|webp|gif|avif)(?:\?[^\s#<>"]*)?)'
+    r"#xywh=(?:pixel:|percent:)?[0-9]+,[0-9]+,[0-9]+,[0-9]+"
+)
+
+
+@reader("WebVTT", ".vtt")
+def webvtt(text: str) -> Iterator[Reference]:
+    lines = text.splitlines()
+    if not lines or not re.fullmatch(r"WEBVTT(?:[ \t].*)?", lines[0]):
+        return
+
+    # Inspect whole blocks so one line of a longer caption cannot become an asset.
+    lines.append("")
+    start = 0
+    for number, line in enumerate(lines, 1):
+        if line.strip():
+            continue
+        block = lines[start : number - 1]
+        start = number
+        if len(block) == 3:
+            marker = block[0].split(maxsplit=1)[0]
+            if marker in {"WEBVTT", "NOTE", "STYLE", "REGION"} or "-->" in block[0]:
+                continue
+            block = block[1:]
+        if len(block) != 2 or not _VTT_TIMING.fullmatch(block[0].strip()):
+            continue
+        if match := _VTT_THUMBNAIL.fullmatch(block[1].strip()):
+            yield Reference(match[1], number - 1)
+
+
 _FENCE = re.compile(r"^ {0,3}([`]{3,}|~{3,})")
 _WIKI = re.compile(r"(?<!\\)!?\[\[([^\]\n]+)\]\]")
 _INLINE = re.compile(r"(?<![\\\[])(!?)\[(?:\\.|[^\[\]\\])*\]\(\s*")

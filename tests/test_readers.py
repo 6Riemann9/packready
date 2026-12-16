@@ -7,6 +7,28 @@ from packready.readers import Reference
 
 
 class ReferenceTests(unittest.TestCase):
+    def test_webvtt_only_reads_single_image_payloads(self):
+        _, read = readers.reader_for("preview.VTT")
+        timing = "00:01.000 --> 00:02.000"
+        image = "thumbs/lake%20day.WEBP?rev=2#xywh=0,0,160,90"
+        cue = f"{timing}\n{image}"
+        text = "\n\n".join([
+            "WEBVTT",
+            f"preview 1\n{timing} align:start\n{image}",
+            f"NOTE example\n{cue}",
+            f"STYLE\n{cue}",
+            f"REGION\n{cue}",
+            f"without a timestamp\n{image}",
+            f"{image}\n{timing}\nA caption",
+            f"{timing}\nSee {image}",
+            f"{cue}\nMore dialogue",
+            f"{timing}\nplain.jpg",
+            f"{timing}\nclip.mp4#xywh=0,0,160,90",
+            f"{timing}\nbroken.jpg#xywh=1,2,3",
+        ])
+        self.assertEqual(list(read(text)), [Reference("thumbs/lake%20day.WEBP?rev=2", 5)])
+        self.assertEqual(list(read(f"Missing header\n\n{cue}")), [])
+
     def test_tiled_declared_paths_ignore_properties(self):
         _, read_map = readers.reader_for("level.TMJ")
         _, read_tileset = readers.reader_for("ground.tsj")

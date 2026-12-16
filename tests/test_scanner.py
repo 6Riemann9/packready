@@ -25,6 +25,32 @@ class ProjectTests(unittest.TestCase):
         path.write_bytes(contents.encode("utf-8") if isinstance(contents, str) else contents)
         return path
 
+    def test_webvtt_groups_missing_sprite_sheet_until_it_is_added(self):
+        source = "video/previews.vtt"
+        self.put(source, """WEBVTT
+
+00:00:00.000 --> 00:00:01.000
+thumbs/intro%20frame.png#xywh=0,0,160,90
+
+00:00:01.000 --> 00:00:02.000
+thumbs/sheet.jpg#xywh=0,0,160,90
+
+00:00:02.000 --> 00:00:03.000
+thumbs/sheet.jpg#xywh=160,0,160,90""")
+        self.put("video/thumbs/intro frame.png")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["references"], 3)
+        self.assertEqual(report["summary"]["resolved"], 1)
+        (finding,) = report["findings"]
+        self.assertEqual(finding["occurrences"], 2)
+        self.assertEqual((finding["kind"], finding["target"]), ("missing", "video/thumbs/sheet.jpg"))
+        self.assertEqual(finding["sources"], [{"file": source, "line": 7}, {"file": source, "line": 10}])
+
+        self.put("video/thumbs/sheet.jpg")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["resolved"], 3)
+        self.assertEqual(report["findings"], [])
+
     def test_tiled_map_reports_its_tileset_image_until_it_is_added(self):
         self.put("maps/level.tmj", '{"tilesets":[{"firstgid":1,"source":"../art/ground.tsj"}]}')
         self.put("art/ground.tsj", '{"image":"ground.png"}')
