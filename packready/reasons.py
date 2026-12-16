@@ -108,6 +108,12 @@ REASONS = {
         "Verify these paths in the browser you plan to use offline.",
         "review",
     ),
+    "wavefront_options": Reason(
+        "Unsupported Wavefront texture options",
+        "This texture map uses options, so PackReady did not check the texture path.",
+        "Open the material in your 3D app and check that the texture is available offline.",
+        "review",
+    ),
     "dynamic": Reason(
         "Generated path",
         "A template, sequence or custom URI needs a runtime check.",

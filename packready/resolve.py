@@ -121,6 +121,8 @@ class Index:
         value = ref.target.strip()
         if not value or value.startswith("#"):
             return None
+        if ref.kind == "wavefront_options":
+            return Result("wavefront_options", source)
         if ref.kind == "base":
             return Result("base", source)
         if ref.kind == "missing_attachment":
