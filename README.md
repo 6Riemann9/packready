@@ -33,7 +33,7 @@ The dashboard runs on `127.0.0.1` with a new port each time. It keeps scan resul
 | reStructuredText | Single-line image and figure directives in .rst files. Includes, substitutions and custom extensions need manual review. |
 | Markdown and Obsidian | Local links, images, reference definitions, wiki links, embeds and Canvas file nodes |
 | WebVTT thumbnails | Single-line `.vtt` cues like `thumbs/sheet.jpg#xywh=0,0,160,90` (JPEG, PNG, WebP, GIF or AVIF). Check other image formats and multiline cues manually. |
-| Static sites | HTML and SVG assets, stylesheets, responsive images and image preloads, CSS imports and URLs |
+| Static sites | HTML and SVG assets, simple relative HTML directory bases, stylesheets, responsive images and image preloads, CSS imports and URLs |
 | Word, Excel and PowerPoint | Externally linked media and workbooks, local hyperlinks and missing embedded media in supported Open XML packages |
 | Jupyter | Markdown cell images, links and missing cell attachments |
 | Web app manifests | Icon and screenshot sources in .webmanifest files. Shortcut icons and manifests using a generic .json extension need manual checks. |
@@ -43,6 +43,8 @@ The dashboard runs on `127.0.0.1` with a new port each time. It keeps scan resul
 | Tiled JSON | External tilesets, tileset and per-tile images, and image layers in .tmj and .tsj. XML maps and tilesets, generic .json, object templates, and custom property values are not read. |
 | Playlists and video | M3U/M3U8 entries, HLS URI attributes, XSPF track locations and artwork, and selected Kdenlive/MLT resource and proxy paths. XSPF relative references are checked from the playlist folder. |
 | Every folder | File inventory, skipped links, Windows offline and recall flags, optional SHA-256 hashes |
+
+For HTML, the first `<base href>` can name a relative directory such as `assets/` or `../images/` inside the project. External stylesheets still resolve URLs from their own folder. Check other bases manually, including absolute URLs, paths without a trailing slash and encoded paths. For those, PackReady flags the base and continues checking relative references from the page folder.
 
 A **blocker** means something the project needs may be missing from the copy. A **review** points to uncertainty, such as capitalization, ambiguous filenames or an unreadable source. If a missing file has a namesake elsewhere, PackReady suggests where to look. It never rewrites your project.
 

@@ -152,6 +152,16 @@ body {background:url('sky.jpg')}
             ],
         )
 
+    def test_html_uses_first_base_with_href_for_the_whole_page(self):
+        text = """<base target="_blank"><img src="before.png">
+<base href="assets/"><base href="ignored/">
+<style>body { background: url(after.png) }</style>"""
+        self.assertEqual(list(readers.web(text)), [
+            Reference("before.png", 1, web_base="assets/"),
+            Reference("assets/", 2, "base"),
+            Reference("after.png", 3, web_base="assets/"),
+        ])
+
     def test_html_reads_candidates_only_for_image_preloads(self):
         text = '''<html>
 <link rel="alternate PRELOAD" as="ImAgE" href="fallback.png"

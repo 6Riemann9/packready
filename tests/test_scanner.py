@@ -121,6 +121,31 @@ thumbs/sheet.jpg#xywh=160,0,160,90""")
         self.assertEqual(report["summary"]["files"], 3)
         self.assertEqual(report["files"][-1]["sha256"], hashlib.sha256(b"fixture").hexdigest())
 
+    def test_html_directory_base_is_local_to_the_page(self):
+        self.put("index.html", '<base href="assets/">\n<img src="sky.png">')
+        sky = self.put("assets/sky.png", b"fixture")
+        self.put("pages/nested.html", '<base href="../assets/"><link rel="stylesheet" href="css/site.css">')
+        self.put("assets/css/site.css", "body { background: url(tile.png) }")
+        self.put("assets/css/tile.png", b"fixture")
+        self.put("plain.html", '<img src="sky.png">')
+        self.put("sky.png", b"fixture")
+
+        report = scan(self.root)
+        self.assertEqual(report["findings"], [])
+        self.assertEqual(report["summary"]["resolved"], 4)
+
+        sky.unlink()
+        finding, = scan(self.root)["findings"]
+        self.assertEqual((finding["kind"], finding["target"]), ("missing", "assets/sky.png"))
+        self.assertEqual(finding["sources"], [{"file": "index.html", "line": 2}])
+
+    def test_unsupported_html_base_still_needs_review(self):
+        for base in ("https://example.org/", "/root/", "file.html", "../outside/"):
+            with self.subTest(base=base):
+                self.put("index.html", f'<base href="{base}"><base href="local/">')
+                finding, = scan(self.root)["findings"]
+                self.assertEqual(finding["kind"], "base")
+
     def test_responsive_preload_reports_missing_image_until_added(self):
         self.put("web/index.html", '''<!doctype html>
 <link rel="preload" as="image" href="base.png"
