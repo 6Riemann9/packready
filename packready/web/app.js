@@ -474,7 +474,8 @@ for (const button of byId("tabs").querySelectorAll("button")) button.onclick = (
 compact.addEventListener("change", () => {
   if (report && view !== "details") {
     if (byId("modal-content").querySelector("#item-detail")) byId("modal").close();
-    renderResults();
+    // Only the inspector changes at this breakpoint. Replacing rows drops keyboard focus.
+    byId("inspector").replaceChildren(...(compact.matches || !selected ? [] : [detailsFor(selected)]));
   }
 });
 
