@@ -1,5 +1,6 @@
 """Small, shareable format fixtures. Readers must work without the original app."""
 
+import json
 import unittest
 
 from packready import readers
@@ -279,7 +280,7 @@ map_Kd "-dash.png"
         text = """{"cells":[
             {"cell_type":"code","source":"![ignore](fake.png)"},
             {"cell_type":"markdown","source":["![ok](attachment:ok)"," ![bad](attachment:oops)"],
-             "attachments":{"ok":{}}},
+             "attachments":{"ok":{"image/png":"aGVsbG8="}}},
             {"cell_type":"markdown","source":"![hi](../image.jpg)"}
         ]}"""
         self.assertEqual(
@@ -289,6 +290,22 @@ map_Kd "-dash.png"
                 Reference("../image.jpg"),
             ],
         )
+
+    def test_notebook_empty_attachment_data_is_unavailable(self):
+        def notebook(attachments):
+            cell = {"cell_type": "markdown",
+                    "source": ["![photo](attachment:missing.png)"],
+                    "attachments": attachments}
+            return list(readers.notebook(json.dumps({"cells": [cell]})))
+
+        missing = [Reference("missing.png", kind="missing_attachment")]
+        self.assertEqual(notebook({"missing.png": {}}), missing)
+        self.assertEqual(notebook({"missing.png": {"image/png": ""}}), missing)
+        self.assertEqual(notebook({"missing.png": {"image/png": "  "}}), missing)
+        self.assertEqual(notebook({"other.png": {"image/png": "aGVsbG8="}}), missing)
+        self.assertEqual(notebook({"missing.png": {"image/png": "aGVsbG8="}}), [])
+        with self.assertRaises(ValueError):
+            notebook(["missing.png"])
 
     def test_pls_numbered_entries(self):
         text = ("[playlist]\n  fIlE1 = audio/Lake day.ogg  \nTitle1=Lake day\n"
