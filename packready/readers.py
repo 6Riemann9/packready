@@ -420,7 +420,15 @@ def notebook(text: str) -> Iterator[Reference]:
         for ref in markdown(source):
             if ref.target.startswith("attachment:"):
                 name = ref.target.removeprefix("attachment:")
-                if name not in cell.get("attachments", {}):
+                attachments = cell.get("attachments", {})
+                if not isinstance(attachments, dict):
+                    raise ValueError("Invalid notebook attachments.")
+                entry = attachments.get(name)
+                present = isinstance(entry, dict) and any(
+                    value.strip() if isinstance(value, str) else bool(value)
+                    for value in entry.values()
+                )
+                if not present:
                     yield Reference(name, kind="missing_attachment")
             else:
                 yield Reference(ref.target, kind=ref.kind)
