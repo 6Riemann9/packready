@@ -201,7 +201,7 @@ map_Kd ignored.png"""
             Reference("materials/seat cover.mtl", 5, "path"),
         ])
 
-    def test_mtl_reads_plain_texture_maps_without_options(self):
+    def test_mtl_reads_plain_texture_maps_and_flags_unsupported_options(self):
         _, read = readers.reader_for("chair.MTL")
         text = """newmtl fabric
   # map_Ks skipped.png
@@ -215,12 +215,18 @@ map_Ks unquoted name.png
 mtllib ignored.mtl
 map_d C:\\art\\mask.png
 map_Bump weave.png
-map_Kd -clamp"""
+map_Kd -clamp
+map_Kd "-dash.png"
+"""
         self.assertEqual(list(read(text)), [
             Reference("../textures/linen.png", 3, "path"),
             Reference("weave #2.png", 4, "path"),
+            Reference("map_Kd", 5, "wavefront_options"),
+            Reference("bump", 6, "wavefront_options"),
             Reference(r"C:\art\mask.png", 11, "path"),
             Reference("weave.png", 12, "path"),
+            Reference("map_Kd", 13, "wavefront_options"),
+            Reference("-dash.png", 14, "path"),
         ])
 
     def test_gltf_collects_external_images_and_buffers(self):

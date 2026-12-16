@@ -311,12 +311,16 @@ def webmanifest(text: str) -> Iterator[Reference]:
 _WAVEFRONT_PATH = re.compile(r"""(?:"([^"]+)"|(?![-#])([^\s"']+))(?:\s+#.*)?""")
 
 
-def _wavefront_paths(text: str, statements: set[str]) -> Iterator[Reference]:
+def _wavefront_paths(
+    text: str, statements: set[str], *, review_texture_options: bool = False
+) -> Iterator[Reference]:
     for number, line in enumerate(text.splitlines(), 1):
         fields = line.strip().split(maxsplit=1)
         if len(fields) != 2 or fields[0] not in statements:
             continue
-        if match := _WAVEFRONT_PATH.fullmatch(fields[1]):
+        if review_texture_options and fields[1].startswith("-"):
+            yield Reference(fields[0], number, "wavefront_options")
+        elif match := _WAVEFRONT_PATH.fullmatch(fields[1]):
             target = match[1] or match[2]
             if target.strip() and not target.endswith("\\"):
                 yield Reference(target, number, "path")
@@ -330,7 +334,7 @@ def obj(text: str) -> Iterator[Reference]:
 @reader("Wavefront MTL", ".mtl")
 def mtl(text: str) -> Iterator[Reference]:
     maps = {"map_Ka", "map_Kd", "map_Ks", "map_Ns", "map_d", "map_bump", "map_Bump", "bump"}
-    yield from _wavefront_paths(text, maps)
+    yield from _wavefront_paths(text, maps, review_texture_options=True)
 
 
 @reader("glTF scene", ".gltf")

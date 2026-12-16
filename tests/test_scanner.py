@@ -224,6 +224,22 @@ thumbs/sheet.jpg#xywh=160,0,160,90""")
         self.assertEqual(report["summary"]["resolved"], 2)
         self.assertEqual(report["findings"], [])
 
+    def test_wavefront_texture_options_prevent_a_clear_scan(self):
+        self.put("chair.obj", "mtllib chair.mtl")
+        self.put("chair.mtl", "map_Kd -s 1 1 1 missing.png\n"
+                 "# map_Ks -clamp on ignored.png\nmap_Kd present.png")
+        self.put("present.png")
+
+        report = scan(self.root)
+
+        self.assertEqual(report["status"], "review")
+        self.assertEqual(report["summary"]["resolved"], 2)
+        finding, = report["findings"]
+        self.assertEqual(finding["kind"], "wavefront_options")
+        self.assertEqual(finding["target"], "chair.mtl")
+        self.assertEqual(finding["severity"], "review")
+        self.assertEqual(finding["sources"], [{"file": "chair.mtl", "line": 1}])
+
     def test_wavefront_reports_external_texture_at_the_map_line(self):
         self.put("scene/chair.obj", "mtllib materials/chair.mtl")
         material = "scene/materials/chair.mtl"
