@@ -115,6 +115,26 @@ def download_checklist(page):
     return result.value.path().read_text(encoding="utf-8")
 
 
+def check_reference_locations(page, session, folder):
+    root = folder / "Repeated references"
+    root.mkdir()
+    (root / "notes.md").write_text(
+        "![map](map.png)\n" * 41 + "![trail](trail.png)\n" * 39 + "![trail](trail.png) " * 2,
+        encoding="utf-8",
+    )
+    page.get_by_role("button", name="Open folder").click()
+    choose(session, "choose", root)
+    expect(page.locator("#project")).to_have_text(root.name)
+    details = page.locator("#inspector")
+    notice = "41 references in total. Showing the first 40 locations."
+    expect(details).to_contain_text(notice)
+    expect(details.locator(".location")).to_have_count(40)
+    page.locator(".row").filter(has_text="trail.png").click()
+    expect(details).to_contain_text("41 references in total.")
+    expect(details).not_to_contain_text("Showing the first")
+    assert download_checklist(page).count(notice) == 1
+
+
 def check_print(page, coverage, findings):
     page.emulate_media(media="print")
     page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
@@ -244,6 +264,7 @@ def run(browser, folder, screenshots):
             "Inventory only. Dependencies inside these files were not checked.",
         ), ())
         check_inventory_paths(page, session, folder)
+        check_reference_locations(page, session, folder)
         page.get_by_role("button", name="Open folder").click()
         choose(session, "choose", project)
         expect(page.locator("#verdict")).to_have_text("1 blocker to fix")
