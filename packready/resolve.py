@@ -39,6 +39,15 @@ def _remote(value: str) -> str:
         return "Remote resource"
 
 
+def _web_base(source: str, href: str) -> str | None:
+    if not re.fullmatch(r"(?:[\w. ~-]+/)+", href):
+        return None
+    folder = posixpath.normpath(posixpath.join(posixpath.dirname(source), href))
+    if folder == ".." or folder.startswith("../"):
+        return None
+    return folder
+
+
 class Index:
     def __init__(self, paths: set[str], directories: set[str], skipped: set[str]):
         self.paths = paths
@@ -119,12 +128,12 @@ class Index:
 
     def resolve(self, source: str, ref: Reference) -> Result | None:
         value = ref.target.strip()
+        if ref.kind == "base":
+            return Result("base", source) if _web_base(source, value) is None else None
         if not value or value.startswith("#"):
             return None
         if ref.kind == "wavefront_options":
             return Result("wavefront_options", source)
-        if ref.kind == "base":
-            return Result("base", source)
         if ref.kind == "missing_attachment":
             return Result("attachment", value)
         if ref.kind == "missing_media":
@@ -150,6 +159,8 @@ class Index:
         if any(token in value for token in ("{{", "}}", "${", "<%", "$(", "*", "%0")):
             return Result("dynamic", source)
         base = posixpath.dirname(source)
+        if ref.web_base:
+            base = _web_base(source, ref.web_base) or base
         if ref.kind == "root":
             base = ""
         elif ref.kind == "godot":

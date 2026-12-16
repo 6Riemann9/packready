@@ -6,7 +6,7 @@ import html
 import json
 import re
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html.parser import HTMLParser
 from pathlib import PurePosixPath
 from xml.parsers import expat
@@ -18,6 +18,7 @@ class Reference:
     line: int | None = None
     kind: str = "asset"
     part: str = ""
+    web_base: str = ""
 
 
 Reader = Callable[[str], Iterator[Reference]]
@@ -83,6 +84,7 @@ class WebReader(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.references: list[Reference] = []
+        self.base: str | None = None
         self.in_style = False
 
     def add_css(self, text: str):
@@ -93,8 +95,10 @@ class WebReader(HTMLParser):
         values = dict(attrs)
         line = self.getpos()[0]
         self.in_style = tag == "style"
-        if tag == "base" and values.get("href"):
-            self.references.append(Reference(values["href"], line, "base"))
+        if tag == "base" and "href" in values and self.base is None:
+            self.base = (values["href"] or "").strip()
+            if self.base:
+                self.references.append(Reference(self.base, line, "base"))
         if tag in {"a", "area"} and values.get("href"):
             self.references.append(Reference(values["href"], line, "link"))
         if tag == "link":
@@ -138,7 +142,8 @@ def web(text: str) -> Iterator[Reference]:
     parser = WebReader()
     parser.feed(text)
     parser.close()
-    yield from parser.references
+    for ref in parser.references:
+        yield replace(ref, web_base=parser.base) if parser.base and ref.kind != "base" else ref
 
 
 _VTT_TIME = r"(?:[0-9]{2,}:)?[0-5][0-9]:[0-5][0-9]\.[0-9]{3}"
