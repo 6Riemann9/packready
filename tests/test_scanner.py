@@ -207,6 +207,33 @@ thumbs/sheet.jpg#xywh=160,0,160,90""")
         self.assertEqual(findings["missing"]["target"], "docs/images/missing.png")
         self.assertEqual(findings["missing"]["sources"], [{"file": "docs/guide.rst", "line": 4}])
 
+    def test_wavefront_resolves_each_path_from_its_own_source(self):
+        self.put("scene/chair.obj", "mtllib materials/chair.mtl")
+        material = "scene/materials/chair.mtl"
+        self.put(material, "newmtl fabric\n\nmap_Kd ../textures/linen.png")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["sources"], 2)
+        self.assertEqual(report["summary"]["references"], 2)
+        self.assertEqual(report["summary"]["resolved"], 1)
+        finding, = report["findings"]
+        self.assertEqual((finding["kind"], finding["target"]), ("missing", "scene/textures/linen.png"))
+        self.assertEqual(finding["sources"], [{"file": material, "line": 3}])
+
+        self.put("scene/textures/linen.png")
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["resolved"], 2)
+        self.assertEqual(report["findings"], [])
+
+    def test_wavefront_reports_external_texture_at_the_map_line(self):
+        self.put("scene/chair.obj", "mtllib materials/chair.mtl")
+        material = "scene/materials/chair.mtl"
+        self.put(material, 'newmtl fabric\nmap_Ks "../../../private/seat gloss.png"')
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["resolved"], 1)
+        finding, = report["findings"]
+        self.assertEqual((finding["kind"], finding["target"]), ("external", "…/seat gloss.png"))
+        self.assertEqual(finding["sources"], [{"file": material, "line": 2}])
+
     def test_format_specific_bases(self):
         self.put("nested/game/project.godot", '[application]\nconfig/icon="res://art.png"')
         self.put("nested/game/scenes/test.tscn", '[ext_resource path="res://art.png"]')

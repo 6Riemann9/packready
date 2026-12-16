@@ -38,6 +38,7 @@ The dashboard runs on `127.0.0.1` with a new port each time. It keeps scan resul
 | Jupyter | Markdown cell images, links and missing cell attachments |
 | Web app manifests | Icon and screenshot sources in .webmanifest files. Shortcut icons and manifests using a generic .json extension need manual checks. |
 | PLS playlists | Numbered file entries, including local tracks and remote streams |
+| Wavefront OBJ and MTL | One `mtllib` path per OBJ line. Texture maps (`map_Ka`, `map_Kd`, `map_Ks`, `map_Ns`, `map_d`, `map_bump`, `map_Bump`, `bump`) resolve from the MTL folder. Paths with spaces require double quotes. Check multiple libraries on one line, line continuations and texture options manually. |
 | Godot and glTF | Quoted `res://` paths in text scenes and resources, external buffers and textures in `.gltf` |
 | Tiled JSON | External tilesets, tileset and per-tile images, and image layers in .tmj and .tsj. XML maps and tilesets, generic .json, object templates, and custom property values are not read. |
 | Playlists and video | M3U/M3U8 entries, HLS URI attributes, XSPF track locations and artwork, and selected Kdenlive/MLT resource and proxy paths. XSPF relative references are checked from the playlist folder. |
