@@ -200,6 +200,27 @@ body {background:url('sky.jpg')}
         text = "/* url(no) */\n@import 'part.css';\n.x { background: url( a.png ) }"
         self.assertEqual(list(readers.css(text)), [Reference("part.css", 2), Reference("a.png", 3)])
 
+    def test_css_image_set_quoted_and_url_candidates(self):
+        text = """/* image-set("commented.jpg" 1x) */
+.note::after { content: "ignored.jpg"; }
+body {
+  background: image-set(
+    "lake.jpg" 1x,
+    url("lake2.jpg") 2x,
+    'lake3.avif' type("image/avif") 2x,
+    url(lake4.webp) 3x
+  );
+}"""
+        self.assertEqual(
+            list(readers.css(text)),
+            [
+                Reference("lake.jpg", 5),
+                Reference("lake2.jpg", 6),
+                Reference("lake3.avif", 7),
+                Reference("lake4.webp", 8),
+            ],
+        )
+
     def test_canvas_resolves_vault_files_and_text(self):
         canvas = r'{"nodes":[{"type":"file","file":"shots/f.png"},{"type":"text","text":"[[FAQ]]"}]}'
         self.assertEqual(

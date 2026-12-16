@@ -153,6 +153,16 @@ thumbs/sheet.jpg#xywh=160,0,160,90""")
         self.assertEqual((finding["kind"], finding["target"]), ("missing", "assets/sky.png"))
         self.assertEqual(finding["sources"], [{"file": "index.html", "line": 2}])
 
+    def test_css_image_set_reports_missing_high_res_candidate(self):
+        self.put("style.css", 'body {\n  background: image-set("lake.jpg" 1x, "lake2.jpg" 2x);\n}\n')
+        self.put("lake.jpg", b"fixture")
+
+        report = scan(self.root)
+        self.assertEqual(report["summary"]["resolved"], 1)
+        finding, = report["findings"]
+        self.assertEqual((finding["kind"], finding["target"]), ("missing", "lake2.jpg"))
+        self.assertEqual(finding["sources"], [{"file": "style.css", "line": 2}])
+
     def test_unsupported_html_base_still_needs_review(self):
         for base in ("https://example.org/", "/root/", "file.html", "../outside/"):
             with self.subTest(base=base):
