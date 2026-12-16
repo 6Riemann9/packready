@@ -31,6 +31,7 @@ The dashboard runs on `127.0.0.1` with a new port each time. It keeps scan resul
 | Project | References PackReady looks for |
 | --- | --- |
 | reStructuredText | Single-line image and figure directives in .rst files. Includes, substitutions and custom extensions need manual review. |
+| Org mode (.org) | Single-line [[file:images/lake.jpg]] and [[file:docs/guide.pdf][Guide]] links, including spaces in paths. Skips comment lines and source blocks. Check multiline links, escaped brackets and search suffixes manually. |
 | Markdown and Obsidian | Local links, images, reference definitions, wiki links, embeds and Canvas file nodes |
 | WebVTT thumbnails | Single-line `.vtt` cues like `thumbs/sheet.jpg#xywh=0,0,160,90` (JPEG, PNG, WebP, GIF or AVIF). Check other image formats and multiline cues manually. |
 | Static sites | HTML and SVG assets, stylesheets, responsive images and image preloads, CSS imports and URLs |

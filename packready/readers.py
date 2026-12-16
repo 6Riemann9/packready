@@ -38,6 +38,25 @@ def reader_for(path: str) -> tuple[str, Reader] | None:
     return READERS.get(filename.name.casefold()) or READERS.get(filename.suffix.casefold())
 
 
+_ORG_FILE = re.compile(r"\[\[file:([^\]]+)\](?:\[[^\]]*\])?\]", re.IGNORECASE)
+
+
+@reader("Org mode", ".org")
+def org(text: str) -> Iterator[Reference]:
+    in_source = False
+    for number, line in enumerate(text.splitlines(), 1):
+        stripped = line.lstrip()
+        if in_source:
+            if stripped.casefold().rstrip() == "#+end_src":
+                in_source = False
+            continue
+        if re.match(r"#\+begin_src\b", stripped, re.IGNORECASE):
+            in_source = True
+        elif not stripped.startswith("#"):
+            for match in _ORG_FILE.finditer(line):
+                yield Reference(match[1], number, "path")
+
+
 def _line(text: str, index: int, start: int, number: int) -> int:
     return number + text.count("\n", start, index)
 
