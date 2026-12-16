@@ -11,6 +11,8 @@ from pathlib import Path
 
 from . import __version__
 from .manifest import read_report, verify
+from .office import OFFICE_FORMATS
+from .readers import READERS
 from .scanner import sample, scan
 
 
@@ -111,6 +113,16 @@ def _verify(options):
     return 0 if result["match"] else 1
 
 
+def _print_formats():
+    formats: dict[str, list[str]] = {}
+    for pattern, (name, _) in READERS.items():
+        formats.setdefault(name, []).append(pattern)
+    for extension, name in OFFICE_FORMATS.items():
+        formats.setdefault(name, []).append(extension)
+    for name in sorted(formats, key=str.casefold):
+        print(f"{name}: {', '.join(sorted(formats[name]))}")
+
+
 def _parser():
     parser = argparse.ArgumentParser(
         prog="packready", description="Check a project before going offline."
@@ -121,6 +133,7 @@ def _parser():
     dashboard.add_argument("folder", nargs="?", type=Path, help="Initial project folder")
     dashboard.add_argument("--sample", action="store_true", help="Scan the bundled sample")
     dashboard.add_argument("--no-browser", action="store_true", help="Only print the local URL")
+    modes.add_parser("formats", help="List recognized file extensions and filenames")
     check = modes.add_parser("scan", help="Scan a local project or the sample")
     check.add_argument(
         "folder", nargs="?", type=Path, help="Project directory (default: current folder)"
@@ -164,6 +177,9 @@ def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="backslashreplace")
     try:
+        if options.mode == "formats":
+            _print_formats()
+            return 0
         if options.mode == "scan":
             return _scan(options)
         if options.mode == "verify":
