@@ -105,6 +105,24 @@ class ProjectTests(unittest.TestCase):
         self.put("missing.png", b"fixed")
         self.assertEqual(scan(self.root)["status"], "clear")
 
+    def test_only_omitted_distinct_locations_mark_a_finding_as_truncated(self):
+        ref = "![map](missing.png)"
+        for lines, repeats, truncated in (
+            (41, 0, True),
+            (40, 0, False),
+            (40, 1, False),
+            (1, 40, False),
+            (42, 2, True),
+        ):
+            with self.subTest(lines=lines, repeats=repeats):
+                self.put("notes.md", "\n".join([ref] * lines) + (" " + ref) * repeats)
+                finding, = scan(self.root)["findings"]
+                self.assertEqual(finding["occurrences"], lines + repeats)
+                self.assertEqual(finding["sources"], [
+                    {"file": "notes.md", "line": n} for n in range(1, min(lines, 40) + 1)
+                ])
+                self.assertIs(finding["sources_truncated"], truncated)
+
     def test_external_dependencies_are_never_probed_and_url_details_are_redacted(self):
         self.put(
             "a.md",

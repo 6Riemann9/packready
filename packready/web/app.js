@@ -232,6 +232,12 @@ function referenceLabel(ref, compactLine = false) {
   return ref.file + part + suffix;
 }
 
+function referenceSummary(item) {
+  const total = plural(item.occurrences, "reference") + " in total.";
+  if (!item.sources_truncated) return total;
+  return total + " Showing the first " + plural(item.sources.length, "location") + ".";
+}
+
 function detailsFor(item) {
   const details = element("div");
   details.id = "item-detail";
@@ -250,7 +256,7 @@ function detailsFor(item) {
         details.append(location);
       }
       if (item.occurrences > item.sources.length) {
-        details.append(element("p", "detail-copy", plural(item.occurrences, "reference") + " in total."));
+        details.append(element("p", "detail-copy", referenceSummary(item)));
       }
     }
   } else {
@@ -521,6 +527,7 @@ byId("save-text").onclick = () => {
     lines.push("[ ] " + item.title + " — " + item.target, "    " + item.action);
     if (item.hint) lines.push("    " + item.hint);
     for (const ref of item.sources) lines.push("    " + referenceLabel(ref, true));
+    if (item.sources_truncated) lines.push("    " + referenceSummary(item));
     lines.push("");
   }
   const comparison = report.comparison;

@@ -121,6 +121,7 @@ class _Scan:
                 "hint": hint,
                 "size": size,
                 "sources": [],
+                "sources_truncated": False,
                 "occurrences": 0,
             }
         item = self.findings[key]
@@ -129,8 +130,12 @@ class _Scan:
             location = {"file": source, "line": line}
             if part:
                 location["part"] = part
-            if len(item["sources"]) < MAX_LOCATIONS and location not in item["sources"]:
+            if item["sources_truncated"] or location in item["sources"]:
+                return
+            if len(item["sources"]) < MAX_LOCATIONS:
                 item["sources"].append(location)
+            else:
+                item["sources_truncated"] = True
 
     def _excluded(self, relative: str, name: str, directory: bool) -> bool:
         if name in DEFAULT_SKIPS or name.endswith((".packready.json", ".packready.html")):
