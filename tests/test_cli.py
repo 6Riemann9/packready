@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import shutil
@@ -8,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from packready.cli import _write
+from packready.cli import _write, main
 from packready.manifest import verify
 from packready.scanner import scan
 
@@ -33,6 +34,22 @@ class CommandTests(unittest.TestCase):
             encoding="utf-8",
             timeout=15,
         )
+
+    def test_formats_lists_readers_without_scanning_or_opening_the_dashboard(self):
+        output = io.StringIO()
+        with (
+            patch("sys.stdout", output),
+            patch("packready.cli.scan") as scan_project,
+            patch.dict(sys.modules, {"packready.ui": None, "tkinter": None}),
+        ):
+            self.assertEqual(main(["formats"]), 0)
+        scan_project.assert_not_called()
+        lines = output.getvalue().splitlines()
+        self.assertEqual(lines, sorted(lines, key=str.casefold))
+        formats = dict(line.split(": ", 1) for line in lines)
+        self.assertIn("project.godot", formats["Godot"].split(", "))
+        for name, extension in (("Word", ".docx"), ("Excel", ".xlsx"), ("PowerPoint", ".pptx")):
+            self.assertIn(extension, formats[name].split(", "))
 
     def test_scan_verify_and_compare_files_with_identical_lengths(self):
         result = self.cli("scan", self.source, "--json", self.manifest, "--hash", "--fail-on", "any")

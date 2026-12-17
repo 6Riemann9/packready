@@ -63,6 +63,8 @@ You can also export a standalone, interactive HTML report, a text checklist, JSO
 
 ## Command line
 
+Use `python -m packready formats` to list the extensions and exact filenames (such as `project.godot`) recognized by this version without scanning a folder or starting the dashboard.
+
 Run these from the checkout, or install with `python -m pip install .` and use `packready` in place of `python -m packready`.
 
 ```sh
