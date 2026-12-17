@@ -62,22 +62,81 @@ def _line(text: str, index: int, start: int, number: int) -> int:
     return number + text.count("\n", start, index)
 
 
+_CSS_URL = re.compile(
+    r"""url\(\s*(?:"(?P<double>[^"]*)"|'(?P<single>[^']*)'|(?P<plain>[^()"']*))\s*\)""",
+    re.IGNORECASE | re.DOTALL,
+)
 _CSS_TOKEN = re.compile(
     r"""(?P<comment>/\*.*?\*/)|"""
     r"""@import\s+["'](?P<import>[^"']+)["']|"""
-    r"""url\(\s*(?:"(?P<double>[^"]*)"|'(?P<single>[^']*)'|(?P<plain>[^()"']*))\s*\)""",
+    r"""(?P<url>url\(\s*(?:"[^"]*"|'[^']*'|[^()"']*)\s*\))|"""
+    r"""(?P<imageset>(?:-webkit-)?image-set\()""",
     re.IGNORECASE | re.DOTALL,
 )
 
 
+def _css_url_target(match: re.Match[str]) -> str:
+    value = match["double"] if match["double"] is not None else match["single"] if match["single"] is not None else match["plain"]
+    return value.strip()
+
+
+def _image_set(text: str, start: int, previous: int, number: int) -> tuple[list[Reference], int, int, int]:
+    references: list[Reference] = []
+    depth, index, length = 1, start, len(text)
+    while index < length and depth > 0:
+        if text.startswith("/*", index):
+            end = text.find("*/", index + 2)
+            index = length if end < 0 else end + 2
+        elif depth == 1 and (url_match := _CSS_URL.match(text, index)):
+            number = _line(text, index, previous, number)
+            previous = index
+            references.append(Reference(_css_url_target(url_match), number))
+            index = url_match.end()
+        elif text[index] in {'"', "'"}:
+            quote = text[index]
+            end = index + 1
+            while end < length and text[end] != quote:
+                end += 2 if text[end] == "\\" and end + 1 < length else 1
+            if end >= length:
+                index = length
+            else:
+                if depth == 1:
+                    number = _line(text, index, previous, number)
+                    previous = index
+                    target = text[index + 1 : end].strip()
+                    if target:
+                        references.append(Reference(target, number))
+                index = end + 1
+        elif text[index] == "(":
+            depth += 1
+            index += 1
+        elif text[index] == ")":
+            depth -= 1
+            index += 1
+        else:
+            index += 1
+    return references, index, previous, number
+
+
 @reader("CSS", ".css")
 def css(text: str) -> Iterator[Reference]:
-    previous, number = 0, 1
-    for match in _CSS_TOKEN.finditer(text):
+    previous, number, pos = 0, 1, 0
+    while match := _CSS_TOKEN.search(text, pos):
         number = _line(text, match.start(), previous, number)
         previous = match.start()
-        if match.lastgroup != "comment":
-            yield Reference(match[match.lastgroup].strip(), number)
+        pos = match.end()
+        kind = match.lastgroup
+        if kind == "comment":
+            continue
+        if kind == "import":
+            yield Reference(match["import"].strip(), number)
+        elif kind == "url":
+            url_match = _CSS_URL.match(text, match.start())
+            if url_match:
+                yield Reference(_css_url_target(url_match), number)
+        elif kind == "imageset":
+            refs, pos, previous, number = _image_set(text, match.end(), previous, number)
+            yield from refs
 
 
 def _srcset(value: str) -> Iterator[str]:
