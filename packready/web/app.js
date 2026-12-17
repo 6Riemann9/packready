@@ -203,6 +203,10 @@ function showChanges(old) {
 
 function showReport(data) {
   const old = report;
+  const keepFilesState = Boolean(old && requested === "rescan" && view === "files");
+  const savedSearch = keepFilesState ? byId("search").value : "";
+  const savedFilter = keepFilesState ? byId("filter").value : "";
+  const savedSort = keepFilesState ? byId("file-sort").value : "";
   report = data;
   byId("dashboard").hidden = !data;
   byId("welcome").hidden = Boolean(data);
@@ -215,7 +219,17 @@ function showReport(data) {
   showSummary();
   showChanges(old);
   showComparison();
-  setView("fixes");
+  if (keepFilesState) {
+    setView("files");
+    byId("search").value = savedSearch;
+    const filterEl = byId("filter");
+    filterEl.value = [...filterEl.options].some(opt => opt.value === savedFilter) ? savedFilter : "";
+    if (savedSort) byId("file-sort").value = savedSort;
+    applyFilters();
+  } else {
+    byId("file-sort").value = byId("file-sort").options[0]?.value || "status";
+    setView("fixes");
+  }
   if (old) byId("project").focus({preventScroll: true});
 }
 
