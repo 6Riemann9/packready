@@ -122,6 +122,22 @@ Example::
             ],
         )
 
+    def test_markdown_linked_thumbnails_keep_both_targets(self):
+        text = r"""`[![example](ignored.png)](ignored.pdf)`
+[![map](images/map_(a).png)](<trail guide.pdf>) [key](key.md)
+[![lake](<lake view.png> "The \"blue\" lake")](https://example.org/lake)
+~~~md
+[![example](ignored.png)](ignored.pdf)
+~~~
+"""
+        self.assertEqual(list(readers.markdown(text)), [
+            Reference("images/map_(a).png", 2),
+            Reference("trail guide.pdf", 2, "link"),
+            Reference("key.md", 2, "link"),
+            Reference("lake view.png", 3),
+            Reference("https://example.org/lake", 3, "link"),
+        ])
+
     def test_markdown_ignores_code_blocks_comments_and_escaped_syntax(self):
         text = r"""<!--
 ![Hidden](hidden)
