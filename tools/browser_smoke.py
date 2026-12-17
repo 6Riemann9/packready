@@ -91,7 +91,18 @@ def check_inventory_paths(page, session, folder):
     expect(dialog).to_contain_text("9 bytes")
     dialog.get_by_role("button", name="Close dialog").click()
     page.set_viewport_size({"width": 1300, "height": 900})
-    page.locator('[data-tab="fixes"]').click()
+    search = page.locator("#search")
+    search.fill("cover")
+    page.locator("#filter").select_option("local")
+    page.locator("#file-sort").select_option("size")
+    (root / "cover-new.jpg").write_bytes(b"x" * 22)
+    (root / "unrelated.jpg").write_bytes(b"x" * 40)
+    page.locator("#rescan").click()
+    expect(page.locator("#file-summary")).to_have_text("3 files / 40 bytes")
+    expect(search).to_have_value("cover")
+    expect(page.locator("#filter")).to_have_value("local")
+    expect(page.locator("#file-sort")).to_have_value("size")
+    expect(rows.first).to_have_attribute("title", "cover-new.jpg")
 
 
 def search_with_shortcut(page, previous, replacement):
@@ -128,6 +139,9 @@ def check_reference_locations(page, session, folder):
     page.get_by_role("button", name="Open folder").click()
     choose(session, "choose", root)
     expect(page.locator("#project")).to_have_text(root.name)
+    expect(page.locator('[data-tab="fixes"]')).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#search")).to_have_value("")
+    expect(page.locator("#file-sort")).to_have_value("name")
     details = page.locator("#inspector")
     notice = "41 references in total. Showing the first 40 locations."
     expect(details).to_contain_text(notice)
