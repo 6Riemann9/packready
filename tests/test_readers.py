@@ -158,6 +158,31 @@ Example::
             ],
         )
 
+    def test_markdown_ignores_obsidian_comments_and_keeps_visible_links(self):
+        text = """%% ![[hidden-inline.png]] %%
+![[real.png]]
+![[before.png]] %% ![[middle.png]] %% ![[after.png]]
+%%
+![[hidden-block.png]]
+still hidden %% ![[same-line-visible.png]]
+Use `%%` in code and keep ![[after-code.png]]
+```md
+%%
+```
+![[after-fence.png]]
+"""
+        self.assertEqual(
+            list(readers.markdown(text)),
+            [
+                Reference("real.png", 2, "wiki"),
+                Reference("before.png", 3, "wiki"),
+                Reference("after.png", 3, "wiki"),
+                Reference("same-line-visible.png", 6, "wiki"),
+                Reference("after-code.png", 7, "wiki"),
+                Reference("after-fence.png", 11, "wiki"),
+            ],
+        )
+
     def test_html_combines_sources_and_css(self):
         text = """<link rel="stylesheet" href="styles.css">
 <link rel="canonical" href="ignore">

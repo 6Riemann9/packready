@@ -308,6 +308,7 @@ def _inline_targets(line: str) -> Iterator[tuple[str, str]]:
 def _without_code(text: str) -> Iterator[tuple[int, str]]:
     fence = ""
     comment = False
+    obsidian_comment = False
     for number, line in enumerate(text.splitlines(), 1):
         match = _FENCE.match(line)
         if fence:
@@ -324,11 +325,20 @@ def _without_code(text: str) -> Iterator[tuple[int, str]]:
             if not end:
                 continue
             comment = False
+        if obsidian_comment:
+            _, end, line = line.partition("%%")
+            if not end:
+                continue
+            obsidian_comment = False
         line = re.sub(r"<!--.*?-->", " ", line)
         if "<!--" in line:
             line = line.split("<!--", 1)[0]
             comment = True
         line = re.sub(r"(`+).*?\1", " ", line)
+        line = re.sub(r"%%.*?%%", " ", line)
+        if "%%" in line:
+            line = line.split("%%", 1)[0]
+            obsidian_comment = True
         yield number, line
 
 
