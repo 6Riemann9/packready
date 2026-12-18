@@ -183,6 +183,32 @@ Use `%%` in code and keep ![[after-code.png]]
             ],
         )
 
+    def test_markdown_obsidian_unmatched_opener_and_indented_closer(self):
+        unmatched = """Progress 75%%
+![[actual.png]]
+"""
+        self.assertEqual(
+            list(readers.markdown(unmatched)),
+            [Reference("actual.png", 2, "wiki")],
+        )
+
+        indented_close = """%%
+    %%
+![[actual.png]]
+"""
+        self.assertEqual(
+            list(readers.markdown(indented_close)),
+            [Reference("actual.png", 3, "wiki")],
+        )
+
+        indented_opener = """    %%
+![[actual.png]]
+"""
+        self.assertEqual(
+            list(readers.markdown(indented_opener)),
+            [Reference("actual.png", 2, "wiki")],
+        )
+
     def test_html_combines_sources_and_css(self):
         text = """<link rel="stylesheet" href="styles.css">
 <link rel="canonical" href="ignore">
